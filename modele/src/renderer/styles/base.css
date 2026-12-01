@@ -1,0 +1,141 @@
+/* Base : police, remise à zéro, focus, icônes, défilement. Valeurs : jetons.css uniquement. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("../polices/Inter.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: block;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#racine {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--fond);
+  color: var(--texte);
+  font: var(--g-normal) var(--t-base) / 1.45 var(--sans);
+  letter-spacing: var(--interlettre);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  cursor: default;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+button {
+  cursor: default;
+}
+
+input,
+textarea,
+.selectionnable {
+  user-select: text;
+}
+
+::selection {
+  background: var(--selection);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: var(--t-sm);
+  letter-spacing: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 1px;
+}
+
+/* zones de déplacement de la fenêtre (barre de titre intégrée) */
+.glisser {
+  -webkit-app-region: drag;
+}
+
+.glisser :is(button, input, select, label, a, .segment, .onglets) {
+  -webkit-app-region: no-drag;
+}
+
+/* icônes : SVG 16 × 16, trait de 1 px, couleur du texte (voir composants/Icone.tsx) */
+.ico {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ico .plein {
+  fill: currentColor;
+  stroke: none;
+}
+
+.spin {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1.5px solid var(--couche-3);
+  border-top-color: var(--texte);
+  border-radius: 50%;
+  animation: tourne var(--d-boucle) linear infinite;
+}
+
+@keyframes tourne {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* défilement discret */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--defilement);
+  border-radius: var(--r-xl);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--defilement-survol);
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}

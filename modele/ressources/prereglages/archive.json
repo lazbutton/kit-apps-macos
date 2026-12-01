@@ -1,0 +1,11 @@
+{
+  "id": "archive",
+  "nom": "Archive",
+  "description": "Archive gzip au taux maximal ; signale les fichiers déjà compressés.",
+  "etiquette": "ARCHIVE",
+  "ordre": 2,
+  "sorties": [{ "format": "gzip", "niveau": 9 }],
+  "verification": { "empreinte": true },
+  "controles": { "alerteTailleMo": 500, "gainMinimalPct": 5 },
+  "debitMaxMo": null
+}

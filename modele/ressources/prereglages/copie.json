@@ -1,0 +1,11 @@
+{
+  "id": "copie",
+  "nom": "Copie vérifiée",
+  "description": "Copie identique de la source, contrôlée par empreinte SHA-256.",
+  "etiquette": "COPIE",
+  "ordre": 1,
+  "sorties": [{ "format": "copie", "niveau": 6 }],
+  "verification": { "empreinte": true },
+  "controles": { "alerteTailleMo": 500, "gainMinimalPct": 5 },
+  "debitMaxMo": null
+}

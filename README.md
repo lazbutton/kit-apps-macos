@@ -1,28 +1,40 @@
 # Kit de démarrage
 
-Une base pour créer d'autres apps comme celle de PLANTGEN : app de bureau macOS (Electron), sombre et minimaliste façon opencode, avec son design system et son guide pour les IA.
+Une base pour créer des apps de bureau macOS : **Electron + TypeScript + React** (construites par electron-vite, empaquetées par electron-builder), sombres et minimalistes dans le style graphique d'**opencode**, avec leur design system, leurs tests et leur guide pour les IA.
+
+Le modèle est une **app de traitement de fichiers par lots**, générique : préréglages (« modes »), zone de dépôt, file de travaux avec progression, contrôle qualité de ce qui est produit, rapport, dossier surveillé. Son traitement d'exemple (copie vérifiée, archive gzip) se remplace en trois fichiers par le vôtre (normaliser de l'audio, convertir des images…).
 
 ## Créer un projet
 
 ```sh
-~/Desktop/kit/nouveau-projet.sh "Mon Projet"                 # → ~/Desktop/mon-projet
-~/Desktop/kit/nouveau-projet.sh "Mon Projet" ~/Code/projet   # dossier au choix
+~/Desktop/kit/nouveau-projet.sh "Mon Projet"                          # → ~/Desktop/mon-projet
+~/Desktop/kit/nouveau-projet.sh "Mon Projet" ~/Code/projet            # dossier au choix
+~/Desktop/kit/nouveau-projet.sh "Antenne" --spec ~/Desktop/RADIO_NORMALIZER/projet-antenne.md
 ```
 
-Le script copie le modèle, remplace le nom partout, installe Electron, vérifie le design system et fait le premier commit git. Ensuite : `cd ~/Desktop/mon-projet && npm start`.
+Le script copie le modèle, remplace le nom partout, copie la spécification éventuelle dans `docs/SPEC.md`, installe les dépendances, lance les contrôles et fait le premier commit. Ensuite : `cd ~/Desktop/mon-projet && npm run dev`, et donner `AGENTS.md` (puis `docs/SPEC.md`) à l'IA.
 
 ## Ce que contient le modèle (`modele/`)
 
 | | |
 |---|---|
-| Fenêtre macOS | barre de titre intégrée (feux tricolores), menus en français, ⌘, pour les réglages |
-| Sécurité | interface isolée sans Node, CSP stricte, canaux `gerer()` qui renvoient `{ ok, erreur }` |
-| Réglages | `userData/reglages.json` (droits 600), secret (clé d'API) chiffré par le trousseau |
-| Interface | barre latérale, zone principale, boîte de demande, inspecteur de champs, dialogue, toasts — avec une démonstration de chaque composant |
-| Design system | `renderer/jetons.css` (56 jetons), `renderer/composants.css`, `DESIGN.md`, `npm run design` |
-| Guide pour les IA | `AGENTS.md` : règles, carte, marche à suivre, liste de contrôle |
-| Outils | capture de la fenêtre pour vérifier (`<PROJET>_CAPTURE=…`), `npm run paquet` (app + icône) |
+| Pile | Electron 45, TypeScript (strict), React 19, electron-vite, vitest, electron-builder (DMG arm64, signature ad hoc) |
+| Fenêtre macOS | barre de titre intégrée, menus et raccourcis en français, position mémorisée, menus contextuels natifs, coup d'œil (Espace), pastille et progression dans le Dock, notification de fin de lot, fichiers déposés sur l'icône du Dock, instance unique |
+| Sécurité | interface isolée sans Node, CSP stricte, contrat IPC typé (`src/commun/contrat.ts`) et expéditeur vérifié, paramètres validés, outils externes lancés sans shell, secrets chiffrés par le trousseau |
+| Traitement par lots | file d'attente (concurrence, annulation, lots), outils externes (`executer()` : lignes, progression `cle=valeur`, annulation, délai), résolution des binaires (réglages → embarqués hors asar → Homebrew → PATH), sorties sûres (modèle de nom, suffixe `-2`, écriture atomique), contrôles qualité et rapport, dossier surveillé (chokidar), outil en ligne de commande |
+| Réglages et préréglages | décrits par des schémas : validation, valeurs par défaut, types déduits **et formulaires construits automatiquement** ; préréglages intégrés en lecture seule, duplication, édition, suppression |
+| Design system | jetons d'opencode (`jetons.css`), police Inter et icônes d'opencode, composants React, `DESIGN.md`, catalogue des composants, contrôle `npm run design` |
+| Vérification | `npm run verifier` (types, tests vitest, design system), `npm run capture` (capture de la fenêtre, avec `--demo` ou `--catalogue`), `npm run demo` |
+| Guide pour les IA | `AGENTS.md` : règles, carte, « Changer le traitement », recettes (canal IPC, réglage, ffmpeg embarqué, contrôle qualité, menu, composant), pièges connus |
 
 ## Faire évoluer le kit
 
-Le modèle est la source de vérité des projets *futurs* : une amélioration du design system de PLANTGEN (`~/Desktop/PLANTGEN/app/renderer/jetons.css`, `style.css`, `app/DESIGN.md`) se reporte ici à la main, puis se vérifie en créant un projet d'essai.
+Le modèle est la source de vérité des projets *futurs* ; les projets déjà créés ne changent pas. Après une modification de `modele/` :
+
+```sh
+~/Desktop/kit/verifier-kit.sh        # projet d'essai : installation, contrôles, construction, CLI, captures
+```
+
+puis regarder les captures et faire un commit dans le dépôt git du kit (`~/Desktop/kit`). L'historique garde la première version du kit (JavaScript sans build, issue de PLANTGEN).
+
+**Mettre à jour les dépendances** : dans le projet d'essai, `npm update` (ou `npm install paquet@version`), `npm run verifier`, regarder les captures, puis recopier `package.json` et `package-lock.json` dans `modele/` en remettant `{{IDENTIFIANT}}`, `{{NOM}}` à la place du nom du projet. Le verrou garantit que chaque nouveau projet part de versions testées ensemble.

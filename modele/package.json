@@ -2,18 +2,42 @@
   "name": "{{IDENTIFIANT}}",
   "productName": "{{NOM}}",
   "version": "0.1.0",
-  "description": "{{NOM}} — app de bureau Electron (kit PLANTGEN).",
-  "main": "main.js",
+  "description": "{{NOM}} — app de bureau macOS (Electron, TypeScript, React), créée avec le kit.",
+  "main": "./out/main/index.js",
   "private": true,
   "license": "UNLICENSED",
-  "scripts": {
-    "start": "electron .",
-    "verifier": "node --check main.js && node --check preload.js && node --check renderer/app.js",
-    "design": "node outils/verifier-design.js",
-    "paquet": "node outils/paquet.js"
+  "author": "",
+  "engines": {
+    "node": ">=22.22"
   },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "start": "electron-vite preview",
+    "build": "electron-vite build",
+    "demo": "KIT_DEMO=1 electron-vite preview",
+    "types": "tsc --noEmit -p tsconfig.node.json --composite false && tsc --noEmit -p tsconfig.web.json --composite false",
+    "test": "vitest run",
+    "design": "node outils/verifier-design.mjs",
+    "verifier": "npm run types && npm run test && npm run design",
+    "capture": "node outils/capture.mjs",
+    "cli": "electron-vite build --logLevel warn && node out/main/cli.js",
+    "paquet": "electron-vite build && electron-builder --mac dmg --arm64",
+    "paquet:app": "electron-vite build && electron-builder --mac dir --arm64"
+  },
+  "dependencies": {},
   "devDependencies": {
-    "@electron/packager": "20.3.1",
-    "electron": "45.5.0"
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "chokidar": "^6.0.0",
+    "electron": "45.5.0",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
   }
 }

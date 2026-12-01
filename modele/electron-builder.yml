@@ -1,0 +1,43 @@
+# Mise en paquet macOS : npm run paquet → dist/{{NOM}}-<version>-arm64.dmg (npm run paquet:app : l'app seule)
+appId: fr.{{IDENTIFIANT}}.app
+productName: "{{NOM}}"
+directories:
+  output: dist
+  buildResources: build   # build/icon.png (1024 × 1024) devient l'icône de l'app
+files:
+  - out/**/*
+  - package.json
+asar: true
+# Un binaire embarqué par un paquet npm (ex. ffmpeg-static) doit sortir de l'archive asar pour être exécuté :
+# asarUnpack:
+#   - "**/node_modules/ffmpeg-static/**"
+#   - "**/node_modules/ffprobe-static/**"
+mac:
+  target:
+    - target: dmg
+      arch: arm64
+  category: public.app-category.productivity
+  # Signature ad hoc : suffit pour un usage personnel (premier lancement : clic droit → Ouvrir).
+  # Pour diffuser l'app : identité Developer ID, hardenedRuntime: true et notarisation.
+  identity: "-"
+  hardenedRuntime: false
+  darkModeSupport: true
+  extendInfo:
+    # Accepte les fichiers et dossiers déposés sur l'icône du Dock (app.on("open-file")),
+    # sans devenir l'app par défaut. Restreindre LSItemContentTypes à vos types (ex. public.audio).
+    CFBundleDocumentTypes:
+      - CFBundleTypeName: Fichiers
+        CFBundleTypeRole: Viewer
+        LSHandlerRank: Alternate
+        LSItemContentTypes: [public.data, public.folder]
+dmg:
+  artifactName: "${productName}-${version}-${arch}.${ext}"
+electronFuses:
+  runAsNode: false
+  enableCookieEncryption: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  resetAdHocDarwinSignature: true
+npmRebuild: false
+publish: null

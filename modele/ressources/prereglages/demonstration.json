@@ -1,0 +1,14 @@
+{
+  "id": "demonstration",
+  "nom": "Démonstration lente",
+  "description": "Copie et archive à débit limité, pour voir la file, la progression et l'annulation.",
+  "etiquette": "DEMO",
+  "ordre": 4,
+  "sorties": [
+    { "format": "copie", "niveau": 6 },
+    { "format": "gzip", "niveau": 1 }
+  ],
+  "verification": { "empreinte": true },
+  "controles": { "alerteTailleMo": 20, "gainMinimalPct": 5 },
+  "debitMaxMo": 8
+}

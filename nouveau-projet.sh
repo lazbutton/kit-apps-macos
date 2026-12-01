@@ -1,42 +1,67 @@
 #!/bin/zsh
-# Crée un nouveau projet à partir du kit (app Electron sombre + design system + guide pour les IA).
-#   ~/Desktop/kit/nouveau-projet.sh "Mon Projet" [dossier]      dossier par défaut : ~/Desktop/<identifiant>
+# Crée un nouveau projet à partir du kit : app macOS Electron + TypeScript + React (style opencode),
+# traitement de fichiers par lots, design system et guide pour les IA.
+#   ~/Desktop/kit/nouveau-projet.sh "Mon Projet"                          → ~/Desktop/mon-projet
+#   ~/Desktop/kit/nouveau-projet.sh "Mon Projet" ~/Code/projet            dossier au choix
+#   ~/Desktop/kit/nouveau-projet.sh "Antenne" --spec ~/Desktop/spec.md   copie la spécification dans docs/SPEC.md
+#   --sans-installation : ni npm install ni contrôles (plus rapide, hors ligne)
 set -euo pipefail
 
-if [[ $# -lt 1 ]]; then
-  echo "Usage : $0 \"Nom du projet\" [dossier]" >&2
+usage() {
+  echo "Usage : $0 \"Nom du projet\" [dossier] [--spec fichier.md] [--sans-installation]" >&2
   exit 2
-fi
-nom="$1"
+}
+
+nom=""
+cible=""
+spec=""
+installer=1
+while (( $# )); do
+  case "$1" in
+    --spec) [[ $# -ge 2 ]] || usage; spec="$2"; shift 2 ;;
+    --sans-installation) installer=0; shift ;;
+    -h|--aide) usage ;;
+    -*) echo "Option inconnue : $1" >&2; usage ;;
+    *)
+      if [[ -z "$nom" ]]; then nom="$1"
+      elif [[ -z "$cible" ]]; then cible="$1"
+      else usage
+      fi
+      shift ;;
+  esac
+done
+[[ -n "$nom" ]] || usage
+[[ "$nom" != *'"'* && "$nom" != *'\'* ]] || { echo "Nom invalide : sans guillemet ni barre oblique inverse" >&2; exit 2; }
+
 # identifiant : minuscules, sans accents, tirets
 identifiant=$(print -r -- "$nom" | perl -CSD -MUnicode::Normalize -ne 'print lc(NFD($_) =~ s/\pM//gr) =~ s/[^a-z0-9]+/-/gr =~ s/^-+|-+$//gr')
 [[ -n "$identifiant" ]] || { echo "Nom invalide" >&2; exit 2; }
-cible="${2:-$HOME/Desktop/$identifiant}"
+cible="${cible:-$HOME/Desktop/$identifiant}"
 kit="${0:A:h}/modele"
 
-if [[ -e "$cible" ]]; then
-  echo "Le dossier existe déjà : $cible" >&2
-  exit 1
-fi
+[[ ! -e "$cible" ]] || { echo "Le dossier existe déjà : $cible" >&2; exit 1; }
+[[ -z "$spec" || -f "$spec" ]] || { echo "Spécification introuvable : $spec" >&2; exit 1; }
 
 mkdir -p "$cible"
-cp -R "$kit/" "$cible/"
+rsync -a --exclude node_modules --exclude out --exclude dist --exclude .tsbuild --exclude .DS_Store "$kit/" "$cible/"
 cd "$cible"
-# remplace les marques {{NOM}} et {{IDENTIFIANT}} dans tous les fichiers texte
-for f in $(grep -rl -e '{{NOM}}' -e '{{IDENTIFIANT}}' . 2>/dev/null); do
+
+# remplace les marques {{NOM}} et {{IDENTIFIANT}} dans les fichiers texte
+grep -rlI -e '{{NOM}}' -e '{{IDENTIFIANT}}' . | while IFS= read -r f; do
   NOM="$nom" IDENT="$identifiant" perl -pi -e 's/\{\{NOM\}\}/$ENV{NOM}/g; s/\{\{IDENTIFIANT\}\}/$ENV{IDENT}/g' "$f"
 done
-# variables du mode capture : NOM_CAPTURE → MONPROJET_CAPTURE
-prefixe=$(print -r -- "$identifiant" | tr '[:lower:]-' '[:upper:]_')
-for f in main.js AGENTS.md; do
-  perl -pi -e "s/NOM_CAPTURE/${prefixe}_CAPTURE/g" "$f"
-done
+if [[ -n "$spec" ]]; then
+  mkdir -p docs
+  cp "$spec" docs/SPEC.md
+fi
 
 git init -q
-npm install --no-audit --no-fund --silent
-npm run -s design
+if (( installer )); then
+  npm install --no-audit --no-fund --loglevel=error
+  npm run -s verifier
+fi
 git add -A
-git commit -q -m "Projet créé avec le kit PLANTGEN"
+git commit -q -m "Projet créé avec le kit"
 
 echo "Projet « $nom » prêt : $cible"
-echo "  cd \"$cible\" && npm start"
+echo "  cd \"$cible\" && npm run dev"

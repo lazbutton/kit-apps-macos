@@ -1,0 +1,195 @@
+/* Mise en page de la fenêtre (voir DESIGN.md § 3) : barre latérale, centre, inspecteur, barre d'état. */
+
+.app {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  height: 100vh;
+}
+
+/* ------------------------------------------------------------ barre latérale */
+.barre {
+  display: flex;
+  flex-direction: column;
+  width: var(--l-barre);
+  min-height: 0;
+  border-right: 1px solid var(--bord-leger);
+  background: var(--fond-profond);
+}
+.barre-tete {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: var(--h-entete);
+  flex: none;
+  padding: 0 var(--e-5) 0 var(--l-feux);
+}
+.barre-corps {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--e-1) var(--e-5) var(--e-6);
+}
+.barre-pied {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  padding: var(--e-4) var(--e-5);
+  border-top: 1px solid var(--bord-leger);
+}
+.barre-pied .bouton {
+  flex: 1;
+  justify-content: flex-start;
+}
+
+/* ------------------------------------------------------------ centre */
+.centre {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--fond);
+}
+.entete {
+  display: flex;
+  align-items: center;
+  gap: var(--e-6);
+  height: var(--h-entete);
+  flex: none;
+  padding: 0 var(--e-6) 0 var(--e-7);
+  border-bottom: 1px solid var(--bord-leger);
+}
+.app.sans-barre .centre .entete {
+  padding-left: var(--l-feux);
+}
+.titre {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--e-4);
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.titre strong {
+  flex: none;
+  font-weight: var(--g-moyen);
+}
+.titre span {
+  overflow: hidden;
+  color: var(--texte-discret);
+  text-overflow: ellipsis;
+}
+.outils {
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+}
+
+.barre-etat {
+  display: flex;
+  align-items: center;
+  gap: var(--e-6);
+  height: var(--h-etat);
+  flex: none;
+  padding: 0 var(--e-7);
+  border-top: 1px solid var(--bord-leger);
+  color: var(--texte-discret);
+  font: var(--t-xs) var(--mono);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.barre-etat .gauche {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--e-3);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.barre-etat .erreur {
+  color: var(--danger);
+}
+
+/* ------------------------------------------------------------ inspecteur */
+.inspecteur {
+  display: flex;
+  flex-direction: column;
+  width: var(--l-inspecteur);
+  min-height: 0;
+  border-left: 1px solid var(--bord-leger);
+  background: var(--fond);
+}
+.inspecteur .entete {
+  padding: 0 var(--e-5);
+}
+.panneau {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: var(--e-8);
+}
+.panneau > .vide {
+  height: 100%;
+}
+.panneau-pied {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--e-4);
+  padding: var(--e-6) var(--e-7);
+}
+
+/* ------------------------------------------------------------ catalogue des composants */
+.catalogue {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--e-7) var(--e-8) var(--e-8);
+}
+.catalogue > section {
+  padding: var(--e-7) 0;
+}
+.catalogue > section + section {
+  border-top: 1px solid var(--bord-leger);
+}
+.catalogue > section > h2 {
+  margin-bottom: var(--e-6);
+  color: var(--texte-discret);
+  font-size: var(--t-xs);
+  font-weight: var(--g-moyen);
+  letter-spacing: 0.02em;
+}
+.rangee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-5);
+}
+.catalogue > section > :not(h2) + * {
+  margin-top: var(--e-6);
+}
+.colonne {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  max-width: 520px;
+}
+.encart {
+  overflow: hidden;
+  max-width: 720px;
+  border-radius: var(--r-lg);
+  background: var(--fond);
+  box-shadow: inset 0 0 0 1px var(--bord-leger);
+}
+.encart .travaux {
+  padding: var(--e-4);
+}
+.catalogue .cadre {
+  display: grid;
+  place-items: center;
+  width: 220px;
+  height: 140px;
+}
+.catalogue .boite {
+  max-width: 560px;
+}

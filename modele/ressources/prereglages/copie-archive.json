@@ -1,0 +1,14 @@
+{
+  "id": "copie-archive",
+  "nom": "Copie et archive",
+  "description": "Deux sorties par fichier : une copie vérifiée et une archive gzip.",
+  "etiquette": "PRET",
+  "ordre": 3,
+  "sorties": [
+    { "format": "copie", "niveau": 6 },
+    { "format": "gzip", "niveau": 6 }
+  ],
+  "verification": { "empreinte": true },
+  "controles": { "alerteTailleMo": 500, "gainMinimalPct": 5 },
+  "debitMaxMo": null
+}
