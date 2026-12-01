@@ -30,7 +30,7 @@ Si `docs/SPEC.md` existe, c'est la spécification du projet. Ce guide et [`DESIG
 | `src/main/services.ts` | assemble les briques sans Electron (utilisé par l'app et par `cli.ts`) |
 | `src/main/canaux.ts` | implémentation des requêtes du contrat (`gerer(…)`) |
 | `src/main/travaux.ts` | file d'attente : concurrence, annulation, progression, lots |
-| `src/main/processus.ts` | `executer()` : outils externes sans shell, lignes, annulation, délai ; `lireCleValeur`, `dernierJson` |
+| `src/main/processus.ts` | `executer()` : outils externes sans shell, lignes, annulation, délai ; `progressionParCle`, `lireCleValeur`, `dernierJson` |
 | `src/main/binaires.ts` | où trouver un outil : réglages → paquet embarqué (asar déplié) → Homebrew → PATH |
 | `src/main/fichiers.ts` | entrées (dossiers parcourus, refus motivés) et sorties (modèle de nom, suffixe, écriture atomique) |
 | `src/main/surveillance.ts` | dossier surveillé (chokidar, fichier stable, une seule fois, sorties ignorées) |
@@ -91,7 +91,7 @@ ctx.siEchec(ecriture.abandonner);
 await executerOuEchouer(ffmpeg, {
   args: [..., "-progress", "pipe:1", "-nostats", ecriture.temporaire],
   signal: ctx.signal,
-  surLigne: (l) => { const kv = lireCleValeur(l); if (kv?.[0] === "out_time_us") ctx.progression(Number(kv[1]) / 1e6 / duree); },
+  surLigne: progressionParCle("out_time_us", duree * 1e6, ctx.progression),   // lignes « cle=valeur »
 });
 await ecriture.finaliser();
 
@@ -115,6 +115,7 @@ return { sorties, controles: [controleNiveau(…), controlePic(…)], resume: "�
 - Le pont tourne dans le bac à sable : il n'importe que `electron` et du code empaqueté, aucun module Node.
 - Lancée depuis le Finder, l'app a un PATH réduit : `resoudreBinaire()` cherche aussi dans `/opt/homebrew/bin` et `/usr/local/bin`.
 - ffmpeg `-progress pipe:1` : `out_time_ms` est aussi en microsecondes ; mesurer la loudness **après** la préparation des canaux (un mono dupliqué en stéréo mesure 3 dB de plus).
+- Le fichier temporaire d'une sortie (`.nom.partiel-1a2b3c4d.wav`) garde l'extension finale : ffmpeg y devine le format ; sinon passer `-f wav`.
 - Dossier surveillé : `awaitWriteFinish` évite de lire un export en cours ; les sorties de l'app sont reconnues par leur nom (modèle + étiquette), leur dossier et la liste des fichiers produits.
 - Dépendances du principal : en `devDependencies` (empaquetées par Vite, comme chokidar) sauf les paquets qui livrent un binaire ou un module natif.
 - Les modules du principal testés par vitest (`services`, `travaux`, `fichiers`, `processus`…) n'importent pas `electron` : garder Electron dans `index.ts`, `canaux.ts`, `ipc.ts`, `fenetre.ts`, `menus.ts`, `systeme.ts`, `secrets.ts`.

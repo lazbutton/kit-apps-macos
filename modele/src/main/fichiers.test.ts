@@ -70,7 +70,7 @@ describe("sorties", () => {
     const dossier = path.join(racine, "atomique");
     const chemin = s.reserver(dossier, "sortie", ".txt", "suffixe");
     const e = await s.preparer(chemin);
-    expect(path.basename(e.temporaire)).toMatch(/^\.sortie\.txt\.partiel-[0-9a-f]+$/);
+    expect(path.basename(e.temporaire)).toMatch(/^\.sortie\.partiel-[0-9a-f]{8}\.txt$/);
     expect(s.estProduit(e.temporaire)).toBe(true);
     fs.writeFileSync(e.temporaire, "ok");
     expect(await e.finaliser()).toBe(chemin);

@@ -202,6 +202,21 @@ export function lireCleValeur(ligne: string): [string, string] | null {
   return m ? [m[1], m[2].trim()] : null;
 }
 
+/**
+ * Suivi de progression d'un outil qui écrit des lignes « cle=valeur » (ffmpeg -progress pipe:1) :
+ *   surLigne: progressionParCle("out_time_us", dureeSecondes * 1e6, ctx.progression)
+ */
+export function progressionParCle(cle: string, total: number, rappel: (fraction: number) => void) {
+  return (ligne: string): void => {
+    const kv = lireCleValeur(ligne);
+    if (!kv || total <= 0) return;
+    if (kv[0] === cle) {
+      const v = Number(kv[1]);
+      if (Number.isFinite(v)) rappel(Math.min(1, Math.max(0, v / total)));
+    } else if (kv[0] === "progress" && kv[1] === "end") rappel(1);
+  };
+}
+
 /** Dernier bloc JSON { … } d'un texte (ex. le rapport de loudnorm dans stderr), ou null. */
 export function dernierJson(texte: string): unknown {
   for (let fin = texte.lastIndexOf("}"); fin >= 0; fin = texte.lastIndexOf("}", fin - 1)) {

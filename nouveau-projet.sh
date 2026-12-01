@@ -7,8 +7,9 @@
 #   --sans-installation : ni npm install ni contrôles (plus rapide, hors ligne)
 set -euo pipefail
 
+moi="$0"
 usage() {
-  echo "Usage : $0 \"Nom du projet\" [dossier] [--spec fichier.md] [--sans-installation]" >&2
+  echo "Usage : $moi \"Nom du projet\" [dossier] [--spec fichier.md] [--sans-installation]" >&2
   exit 2
 }
 

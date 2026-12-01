@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dernierJson, ErreurExecution, executer, executerOuEchouer, lireCleValeur } from "./processus";
+import { dernierJson, ErreurExecution, executer, executerOuEchouer, lireCleValeur, progressionParCle } from "./processus";
 
 const node = process.execPath;
 const script = (code: string) => ["-e", code];
@@ -38,6 +38,15 @@ describe("processus", () => {
 
   it("signale un programme introuvable", async () => {
     await expect(executer("/nulle/part/outil")).rejects.toThrow(/impossible de lancer/);
+  });
+
+  it("suit une progression « cle=valeur » (ffmpeg -progress)", async () => {
+    const fractions: number[] = [];
+    await executer(node, {
+      args: script("for (const t of [0, 500000, 1500000]) console.log('out_time_us=' + t + '\\nspeed=300x'); console.log('progress=end')"),
+      surLigne: progressionParCle("out_time_us", 2_000_000, (f) => fractions.push(f)),
+    });
+    expect(fractions).toEqual([0, 0.25, 0.75, 1]);
   });
 
   it("lit les lignes cle=valeur et le dernier bloc JSON", () => {

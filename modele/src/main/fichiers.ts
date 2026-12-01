@@ -180,16 +180,19 @@ export class Sorties {
 
   /** Vrai pour un chemin produit par l'app ou un fichier temporaire d'écriture. */
   estProduit(chemin: string): boolean {
-    return this.produits.has(chemin) || /^\..*\.partiel-[0-9a-f]+$/.test(path.basename(chemin));
+    return this.produits.has(chemin) || /^\..*\.partiel-[0-9a-f]{8}(\.[^.]+)?$/.test(path.basename(chemin));
   }
 
   /**
    * Prépare l'écriture d'une sortie : renvoie un chemin temporaire caché dans le même dossier, à
    * renommer avec finaliser() une fois le fichier complet. abandonner() supprime le temporaire.
+   * Le temporaire garde l'extension finale (ffmpeg devine le format de sortie d'après elle).
    */
   async preparer(chemin: string): Promise<{ temporaire: string; finaliser: () => Promise<string>; abandonner: () => Promise<void> }> {
     await fsp.mkdir(path.dirname(chemin), { recursive: true });
-    const temporaire = path.join(path.dirname(chemin), `.${path.basename(chemin)}.partiel-${randomBytes(4).toString("hex")}`);
+    const extension = path.extname(chemin);
+    const base = path.basename(chemin, extension);
+    const temporaire = path.join(path.dirname(chemin), `.${base}.partiel-${randomBytes(4).toString("hex")}${extension}`);
     return {
       temporaire,
       finaliser: async () => {
