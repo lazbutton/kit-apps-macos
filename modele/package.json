@@ -1,0 +1,19 @@
+{
+  "name": "{{IDENTIFIANT}}",
+  "productName": "{{NOM}}",
+  "version": "0.1.0",
+  "description": "{{NOM}} — app de bureau Electron (kit PLANTGEN).",
+  "main": "main.js",
+  "private": true,
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "verifier": "node --check main.js && node --check preload.js && node --check renderer/app.js",
+    "design": "node outils/verifier-design.js",
+    "paquet": "node outils/paquet.js"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.5.0"
+  }
+}

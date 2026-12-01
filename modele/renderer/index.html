@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="fr" data-color-scheme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'">
+  <title>{{NOM}}</title>
+  <link rel="stylesheet" href="jetons.css">
+  <link rel="stylesheet" href="composants.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- Barre latérale : navigation -->
+  <aside class="barre">
+    <div class="barre-tete glisser"></div>
+    <div class="barre-actions">
+      <button class="bouton large" id="btn-nouveau" title="Nouveau (⌘N)">
+        <svg class="ico" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
+        <span>Nouveau</span><kbd>⌘N</kbd>
+      </button>
+    </div>
+    <nav class="listes">
+      <div class="groupe">
+        <div class="groupe-titre">Éléments</div>
+        <ul class="liste" id="liste"></ul>
+        <div class="liste-vide" id="liste-vide">Aucun élément pour l'instant.</div>
+      </div>
+    </nav>
+    <div class="barre-pied">
+      <button class="bouton fantome" id="btn-reglages" title="Réglages (⌘,)">
+        <svg class="ico" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M14.2 8h-1.6M3.4 8H1.8M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1M12.4 12.4l-1.1-1.1M4.7 4.7 3.6 3.6"/></svg>
+        <span>Réglages</span>
+      </button>
+      <span class="etat-cle" id="etat"><span class="point"></span><span id="etat-texte"></span></span>
+    </div>
+  </aside>
+
+  <!-- Centre : le sujet de l'app -->
+  <main class="centre">
+    <header class="entete glisser">
+      <div class="titre" id="titre">{{NOM}}</div>
+      <div class="outils">
+        <div class="segment" id="seg-vue" role="radiogroup" aria-label="Affichage">
+          <button data-valeur="un">Un</button><button data-valeur="deux">Deux</button>
+        </div>
+        <button class="bouton primaire" id="btn-lancer" title="Lancer (⌘↵)"><span>Lancer</span><kbd>⌘↵</kbd></button>
+      </div>
+    </header>
+    <section class="scene">
+      <div class="cadre" id="cadre">
+        <div class="accueil">
+          <div class="accueil-titre">{{NOM}}</div>
+          <p>Le sujet de l'app s'affiche ici. Écrivez une demande ci-dessous pour essayer le travail d'exemple.</p>
+          <div class="suggestions" id="suggestions"></div>
+        </div>
+        <div class="progres"><div class="progres-barre" id="progres-barre"></div></div>
+      </div>
+      <div class="statut" id="statut"></div>
+    </section>
+    <section class="invite">
+      <div class="boite">
+        <textarea id="demande" rows="2" spellcheck="false" placeholder="Écrivez une demande… (Entrée pour envoyer)"></textarea>
+        <div class="boite-pied">
+          <div class="segment petit" id="seg-mode" role="radiogroup" aria-label="Mode">
+            <button data-valeur="a">Mode A</button><button data-valeur="b">Mode B</button>
+          </div>
+          <label class="bizarrerie"><span>Intensité</span>
+            <input type="range" id="intensite" min="0" max="1" step="0.05" value="0.5">
+            <span class="mono valeur" id="intensite-valeur">0.50</span>
+          </label>
+          <span class="modele mono">exemple</span>
+          <button class="envoyer" id="btn-envoyer" title="Envoyer (Entrée)">
+            <svg class="ico" viewBox="0 0 16 16"><path d="M8 13V3.5M4 7.5 8 3.5l4 4"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Inspecteur : réglages de l'élément ouvert (catalogue des champs) -->
+  <aside class="inspecteur">
+    <header class="entete glisser">
+      <div class="onglets" id="onglets" role="tablist">
+        <button data-valeur="reglages" role="tab">Réglages</button>
+        <button data-valeur="details" role="tab">Détails</button>
+      </div>
+    </header>
+    <div class="panneau" id="panneau"></div>
+  </aside>
+</div>
+
+<!-- Réglages de l'app -->
+<div class="voile" id="voile" hidden>
+  <div class="dialogue" role="dialog" aria-modal="true" aria-labelledby="reglages-titre">
+    <header>
+      <h2 id="reglages-titre">Réglages</h2>
+      <button class="icone" id="btn-fermer" title="Fermer (Échap)">
+        <svg class="ico" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+      </button>
+    </header>
+    <div class="dialogue-corps">
+      <section>
+        <h3>Compte</h3>
+        <label class="ligne" for="r-secret"><span>Clé d'API</span>
+          <span class="combine">
+            <input id="r-secret" type="password" autocomplete="off" spellcheck="false" class="mono">
+            <button class="bouton" id="r-secret-enregistrer" type="button">Enregistrer</button>
+          </span>
+        </label>
+        <p class="aide" id="r-secret-etat">Chiffrée par le trousseau macOS, jamais affichée en clair.</p>
+      </section>
+      <section>
+        <h3>Préférences</h3>
+        <label class="ligne" for="r-inter"><span>Option activée</span>
+          <input id="r-inter" type="checkbox" class="interrupteur">
+        </label>
+        <label class="ligne" for="r-choix"><span>Choix</span>
+          <select id="r-choix"><option value="un">Un</option><option value="deux">Deux</option></select>
+        </label>
+      </section>
+    </div>
+    <footer>
+      <button class="bouton" id="r-annuler" type="button">Annuler</button>
+      <button class="bouton primaire" id="r-enregistrer" type="button">Enregistrer</button>
+    </footer>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

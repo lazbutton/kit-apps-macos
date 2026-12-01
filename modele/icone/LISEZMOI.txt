@@ -1,0 +1,1 @@
+Déposez ici icone.png (1024 × 1024, coins arrondis, marge de 100 px) : npm run paquet en fait l'icône de l'app.
