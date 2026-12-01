@@ -172,6 +172,11 @@ export class FileTravaux {
     return this.retirer([...this.travaux.values()].filter((t) => estFini(t.etat)).map((t) => t.id));
   }
 
+  /** Démarre les travaux en attente si des places se sont libérées (ex. après un changement de réglage). */
+  reprendre(): void {
+    this.pomper();
+  }
+
   /** Résout quand plus aucun travail n'attend ni ne tourne (tests, outil en ligne de commande, sortie de l'app). */
   attendreFin(): Promise<void> {
     if (!this.occupee()) return Promise.resolve();

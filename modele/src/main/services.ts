@@ -126,6 +126,8 @@ export function creerServices(dossier: string, rappels: Rappels = {}) {
 
   if (rappels.surPrereglages) prereglages.surChangement(rappels.surPrereglages);
   if (rappels.surReglages) reglages.surChangement(rappels.surReglages);
+  // Plus de travaux simultanés : les travaux en attente démarrent sans attendre la fin d'un autre.
+  reglages.surChangement(() => file.reprendre());
 
   return { reglages, etat, prereglages, sorties, file, surveillance, memoire, binaire, ajouterFichiers, estSortie, reprendreSurveillance };
 }

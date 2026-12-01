@@ -2,13 +2,13 @@
  * État de l'interface, alimenté par le processus principal : travaux, préréglages, réglages, surveillance.
  * brancher() s'abonne aux événements ; charger() lit l'état initial.
  */
-import { creerMagasin, creerMagasinMemorise, useMagasin } from "./magasin";
-import { api, appeler } from "../api";
-import { toast } from "./toasts";
 import { pluriel } from "@commun/format";
 import type { Prereglage } from "@commun/prereglage";
 import type { Reglages } from "@commun/reglages";
 import type { EtatSecret, EtatSurveillance, InfosApp, Refus, Travail } from "@commun/types";
+import { api, appeler } from "../api";
+import { creerMagasin, creerMagasinMemorise, useMagasin } from "./magasin";
+import { toast } from "./toasts";
 
 export const infos = creerMagasin<InfosApp | null>(null);
 export const travaux = creerMagasin<Travail[]>([]);
