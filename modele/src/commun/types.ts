@@ -23,8 +23,8 @@ export const LIBELLES_ETATS: Record<EtatTravail, string> = {
   analyse: "Analyse",
   traitement: "Traitement",
   verification: "Vérification",
-  ok: "OK",
-  attention: "Attention",
+  ok: "Prêt",
+  attention: "À vérifier",
   erreur: "Erreur",
   annule: "Annulé",
 };
@@ -157,8 +157,10 @@ export type ActionMenu =
   | "inspecteur"
   | "filtre:tous"
   | "filtre:actifs"
-  | "filtre:problemes"
-  | "filtre:termines"
+  | "filtre:ok"
+  | "filtre:attention"
+  | "filtre:erreur"
+  | "sorties"
   | "diagnostic"
   | "catalogue";
 

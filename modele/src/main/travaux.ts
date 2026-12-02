@@ -568,7 +568,7 @@ export class FileTravaux {
       t.controles = res.controles;
       if (res.resume !== undefined) t.resume = res.resume;
       t.etat = niveauGlobal(res.controles);
-      this.ecrireJournal(t, `Terminé : ${t.etat === "ok" ? "OK" : t.etat === "attention" ? "à vérifier" : "erreur"}.`);
+      this.ecrireJournal(t, `Terminé : ${t.etat === "ok" ? "prêt" : t.etat === "attention" ? "à vérifier" : "erreur"}.`);
     } catch (e) {
       for (const fn of nettoyages.reverse()) {
         try {

@@ -12,10 +12,14 @@ import { Champ, ChampChemin, ChampChoix, ChampNombre, ChampTexte, Interrupteur }
 import { Dialogue } from "../composants/Dialogue";
 import { FormulaireSchema } from "../composants/FormulaireSchema";
 import { Icone, NOMS_ICONES } from "../composants/Icone";
-import { Etiquette, PastilleEtat, PastilleNiveau, Point, Progression } from "../composants/Indicateurs";
+import { Encadre } from "../composants/Encadre";
+import { BadgeEtat, Etiquette, PastilleNiveau, Point, Progression } from "../composants/Indicateurs";
+import { NomFichier } from "../composants/NomFichier";
+import { Puce } from "../composants/Puce";
 import { Onglets, Segment } from "../composants/Segment";
 import { Vide } from "../composants/Vide";
 import { toast } from "../etat/toasts";
+import { Accueil, Destination, SelecteurPrereglage } from "./Centre";
 import { LigneTravail } from "./LigneTravail";
 import { Rapport } from "./Rapport";
 
@@ -252,8 +256,8 @@ export function Catalogue() {
         <div className="rangee">
           <Etiquette>Interview</Etiquette>
           <Etiquette mono>RADIO</Etiquette>
-          <Etiquette variante="ok">OK</Etiquette>
-          <Etiquette variante="attention">Attention</Etiquette>
+          <Etiquette variante="ok">Prêt</Etiquette>
+          <Etiquette variante="attention">À vérifier</Etiquette>
           <Etiquette variante="erreur">Erreur</Etiquette>
           <Etiquette variante="info">Info</Etiquette>
           <Etiquette variante="accent">Nouveau</Etiquette>
@@ -261,10 +265,14 @@ export function Catalogue() {
         <div className="rangee">
           {ETATS.map((e) => (
             <span key={e} className="controle">
-              <PastilleEtat etat={e} />
+              <BadgeEtat etat={e} progression={e === "traitement" ? 0.42 : null} />
               <span className="aide">{LIBELLES_ETATS[e]}</span>
             </span>
           ))}
+          <span className="controle">
+            <BadgeEtat etat="attente" nouvelEssai />
+            <span className="aide">Nouvel essai</span>
+          </span>
         </div>
         <div className="rangee">
           <PastilleNiveau niveau="ok" />
@@ -275,10 +283,71 @@ export function Catalogue() {
           <Point etat="ok" />
           <Point etat="attention" />
           <Point etat="erreur" />
+          <Point etat="actif" />
         </div>
         <div className="colonne">
           <Progression valeur={0.42} />
           <Progression valeur={null} />
+          <Progression valeur={0.64} className="epaisse" />
+        </div>
+      </section>
+
+      <section>
+        <h2>Compteurs-filtres (carte du lot)</h2>
+        <div className="puces" role="radiogroup" aria-label="Exemple de filtres">
+          <Puce libelle="Tous" compte={128} active />
+          <Puce libelle="En cours" compte={12} point="actif" />
+          <Puce libelle="Prêts" compte={109} point="ok" />
+          <Puce libelle="À vérifier" compte={5} point="attention" />
+          <Puce libelle="Erreurs" compte={2} point="erreur" />
+        </div>
+      </section>
+
+      <section>
+        <h2>Encadrés (résultat expliqué dans le rapport)</h2>
+        <div className="colonne">
+          <Encadre ton="ok" titre="Prêt : 2 fichiers produits et vérifiés">
+            <p className="mono">−13,9 → −23,0 LUFS · pic −9,8 dBFS</p>
+          </Encadre>
+          <Encadre ton="attention" titre="Produit, mais à vérifier">
+            <ul>
+              <li>Pic vrai : −0,6 dBTP — limiteur appliqué, vérifiez à l'écoute.</li>
+            </ul>
+          </Encadre>
+          <Encadre
+            ton="erreur"
+            titre="Rien n'a été produit"
+            action={
+              <Bouton petit icone="relancer">
+                Relancer
+              </Bouton>
+            }
+          >
+            <p>Disque plein « Traités » : libérez de la place ou choisissez un autre dossier de sortie.</p>
+            <Etiquette variante="erreur" mono>
+              ENOSPC
+            </Etiquette>
+          </Encadre>
+          <Encadre
+            titre="En attente : 3 fichiers passent avant lui"
+            action={
+              <Bouton petit icone="fleche-haut">
+                Traiter en premier
+              </Bouton>
+            }
+          />
+        </div>
+      </section>
+
+      <section>
+        <h2>En-tête du centre et nom de fichier tronqué au milieu</h2>
+        <div className="rangee">
+          <SelecteurPrereglage />
+          <Destination onClick={() => {}} />
+        </div>
+        <div className="etroit">
+          <NomFichier nom="ITW 3 - l'émission du 26 novembre_RADIO.wav" />
+          <NomFichier nom="ITW 3 - l'émission du 26 novembre_RADIO.mp3" />
         </div>
       </section>
 
@@ -302,13 +371,14 @@ export function Catalogue() {
       </section>
 
       <section>
-        <h2>Zone de dépôt et état vide</h2>
+        <h2>Accueil (file vide) et état vide</h2>
         <div className="encart">
-          <div className="zone-depot">
-            <Vide icone="deposer" titre="Déposez des fichiers ou des dossiers" actions={<Bouton icone="plus">Choisir des fichiers…</Bouton>} note="Fichiers audio : mp3, wav, aiff, m4a, flac">
-              Ils seront traités avec « Interview ». La source n'est jamais modifiée.
-            </Vide>
-          </div>
+          <Accueil onSurveiller={() => {}} />
+        </div>
+        <div className="encart">
+          <Vide icone="loupe" actions={<Bouton petit>Tout afficher</Bouton>}>
+            Aucun fichier à vérifier.
+          </Vide>
         </div>
       </section>
 

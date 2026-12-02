@@ -11,6 +11,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { taille } from "@commun/format";
+import { nettoyerNom, nomDeSortie, type ContexteNom } from "@commun/nommage";
 import type { ReglagesSortie } from "@commun/reglages";
 import type { Refus } from "@commun/types";
 import { ErreurTravail } from "./erreurs";
@@ -103,39 +104,8 @@ export async function developper(chemins: readonly string[], options: OptionsDev
 
 // ------------------------------------------------------------------ noms de sortie
 
-/** Nom de fichier sûr : sans « / », « : » ni caractères de contrôle, 200 caractères au plus. */
-export function nettoyerNom(texte: string): string {
-  const propre = texte
-    .normalize("NFC")
-    .replace(/[/:\u0000-\u001f\u007f]/g, "-")
-    .replace(/^[.\s]+|[\s.]+$/g, "")
-    .slice(0, 200);
-  return propre || "sans-nom";
-}
-
-export interface ContexteNom {
-  entree: string;
-  etiquette: string;
-  prereglage: string;
-  date?: Date;
-  /** Jetons propres au traitement ({cible} → "-23LUFS"). */
-  jetons?: Record<string, string>;
-}
-
-/** Applique le modèle de nom (« {nom}_{etiquette} ») ; sans extension. */
-export function nomDeSortie(modele: string, ctx: ContexteNom): string {
-  const d = ctx.date ?? new Date();
-  const deux = (n: number) => String(n).padStart(2, "0");
-  const jetons: Record<string, string> = {
-    nom: path.basename(ctx.entree, path.extname(ctx.entree)),
-    etiquette: ctx.etiquette,
-    prereglage: ctx.prereglage,
-    date: `${d.getFullYear()}-${deux(d.getMonth() + 1)}-${deux(d.getDate())}`,
-    heure: `${deux(d.getHours())}h${deux(d.getMinutes())}`,
-    ...ctx.jetons,
-  };
-  return nettoyerNom(modele.replace(/\{(\w+)\}/g, (tout, cle: string) => jetons[cle] ?? tout));
-}
+// La logique de nommage est partagée avec l'interface (exemple de nom, destination) : voir @commun/nommage.
+export { nettoyerNom, nomDeSortie, type ContexteNom };
 
 /** Dossier des sorties d'une entrée selon les réglages. */
 export function dossierDeSortie(entree: string, sortie: ReglagesSortie): string {

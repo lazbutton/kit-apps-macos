@@ -26,6 +26,7 @@ Si `docs/SPEC.md` existe, c'est la spécification du projet. Ce guide et [`DESIG
 | `src/commun/reglages.ts` | `SCHEMA_REGLAGES` : le dialogue des réglages se construit depuis lui |
 | `src/commun/prereglage.ts` | enveloppe d'un préréglage (id, nom, étiquette, intégré) et validation |
 | `src/commun/format.ts` | nombres, tailles, durées à la française (`−13,9`, `12 Mo`, `32:07`, `~3 min`), `typo()` |
+| `src/commun/nommage.ts` | nom et emplacement des fichiers produits (`nomDeSortie`, `phraseDestination`, `exempleSortie`) : partagés par le principal et l'interface |
 | `src/commun/traitement.ts` | ⚠ **propre à l'app** : extensions acceptées, outils externes, secrets, `SCHEMA_PREREGLAGE` |
 | `src/main/index.ts` | cycle de vie : instance unique, fenêtre, menus, fichiers ouverts (Finder, Dock), veille, filets de sécurité, fermeture en deux temps |
 | `src/main/services.ts` | assemble les briques sans Electron (utilisé par l'app, par `cli.ts` et par les tests) |
@@ -45,10 +46,10 @@ Si `docs/SPEC.md` existe, c'est la spécification du projet. Ce guide et [`DESIG
 | `src/main/cli.ts` | le traitement sans interface (`npm run cli`) |
 | `src/main/demo.ts` | fichiers d'exemple (`npm run demo`), dont une source qui disparaît (erreur) |
 | `src/preload/index.ts` | pont : `window.api` (`appeler`, `ecouter`, `cheminDe`) — rien à changer pour ajouter un canal |
-| `src/renderer/App.tsx` | fenêtre : barre latérale, centre, inspecteur, dialogues, toasts, actions des menus |
+| `src/renderer/App.tsx` | fenêtre : barre latérale, centre, inspecteur (fiche du préréglage ou rapport), dialogues, toasts, actions des menus |
 | `src/renderer/etat/` | état de l'interface (`app.ts` : travaux, filtres, file, préréglages, réglages… ; `toasts.ts`) |
 | `src/renderer/composants/` | composants du design system (DESIGN.md § 4) |
-| `src/renderer/vues/` | vues de l'app (file virtuelle, filtres, rapport, éditeur de préréglage, réglages, surveillance, catalogue) |
+| `src/renderer/vues/` | vues de l'app : `Centre` (en-tête, accueil), `CarteLot`, `ListeTravaux` et `LigneTravail` (file virtuelle), `Inspecteur`, `FichePrereglage`, `Rapport`, dialogues des réglages et de la surveillance, catalogue |
 | `src/renderer/styles/` | `jetons.css` (valeurs), `base.css`, `composants.css`, `disposition.css` |
 | `ressources/prereglages/` | ⚠ **propre à l'app** : préréglages intégrés (JSON, lecture seule) |
 | `outils/` | `capture.mjs`, `verifier-design.mjs`, `arret-brutal.mjs` |
@@ -64,7 +65,7 @@ npm run verifier             # types + tests + design system : doit être vert
 npm run capture -- /tmp/c.png                  # capture de la fenêtre (données temporaires)
 npm run capture -- /tmp/c.png --demo           # … avec des travaux en cours
 npm run capture -- /tmp/c.png --catalogue      # … du catalogue des composants
-npm run capture -- /tmp/c.png --script 'document.querySelectorAll(".onglets button")[1].click()'
+npm run capture -- /tmp/c.png --demo --script 'document.querySelector(".travail")?.click()'   # … avec un rapport
 npm run arret-brutal         # tue l'app en plein lot, la relance, vérifie que rien n'est perdu ni ne traîne
 npm run arret-brutal -- ~/Sons/long.wav        # … avec de vrais fichiers (assez longs à traiter)
 npm run cli -- ~/Desktop/fichier.wav --prereglage copie [--sortie dossier] [--json]
@@ -83,6 +84,17 @@ Le traitement d'exemple se remplace en trois endroits ; la file, les processus i
 3. **`ressources/prereglages/*.json`** : les préréglages intégrés (un test vérifie qu'ils sont valides).
 
 Puis adapter `traitement.test.ts` (tests de bout en bout sur des fichiers de référence), `demo.ts` (des fichiers que le nouveau traitement accepte) et le catalogue si l'affichage change ; lancer `npm run arret-brutal`.
+
+**Ce que voit l'utilisateur** : l'interface explique chaque fichier avec ce que le traitement lui donne, il faut donc l'écrire pour lui.
+
+| Le traitement fournit | Il apparaît |
+|---|---|
+| `ctx.etape("traitement", "Rendu WAV 1/2")` | sous le nom du fichier pendant le calcul, et dans l'encadré du rapport |
+| `ctx.info("Durée", "32:07", { ligne: true })` | après la taille, sous le nom : une ou deux valeurs courtes au plus (sinon, sans `ligne`, dans le rapport seulement) |
+| `resume` du résultat | sous le nom d'un fichier prêt (mono) et dans l'encadré vert : des mesures, courtes (« −13,9 → −23,0 LUFS · pic −9,8 dBFS ») |
+| premier contrôle `attention` (`libelle`, `mesure`, `detail`) | sous le nom d'un fichier à vérifier : « Pic vrai : −0,6 dBTP — limiteur appliqué, vérifiez à l'écoute » ; tous dans l'encadré jaune |
+| message de `ErreurTravail` | sous le nom, en rouge, et dans l'encadré « Rien n'a été produit » : ce qui s'est passé, puis quoi faire |
+| `etiquette` et modèle de nom des réglages | dans l'exemple de nom (accueil, fiche du préréglage, réglages) |
 
 Dans `traiter()` :
 
@@ -141,7 +153,7 @@ Ce que le modèle garantit, et ce qu'il attend du traitement pour le garantir.
 - **Ajouter une règle de contrôle qualité** : une fonction pure dans `src/main/traitement/controles.ts` qui rend un `Controle` (`ok`, `info`, `attention` exporté mais à vérifier, `erreur` rien exporté), un test, puis l'appeler dans l'étape de vérification. Le pire niveau donne l'état du travail.
 - **Ajouter une action de menu** : la valeur dans `ActionMenu` (`src/commun/types.ts`), l'élément dans `src/main/menus.ts` (`action("…")` + raccourci), le cas dans le `switch` de `App.tsx`.
 - **Ajouter un composant** : `src/renderer/composants/` + classes dans `composants.css` (jetons seulement) + ligne dans DESIGN.md § 4 + exemple dans `vues/Catalogue.tsx`.
-- **Adapter la mise en page** : la barre latérale (⌃⌘S) et l'inspecteur (⌘I) se masquent ; pour 2 à 4 modes fixes, un `<Segment>` dans l'en-tête du centre peut remplacer la liste des préréglages ; une petite fenêtre se règle dans `src/main/fenetre.ts` (`TAILLE`).
+- **Adapter la mise en page** : la barre latérale (⌃⌘S) et l'inspecteur (⌘I) se masquent ; pour 2 à 4 modes fixes, un `<Segment>` dans l'en-tête du centre peut remplacer le sélecteur et la liste des préréglages ; une petite fenêtre se règle dans `src/main/fenetre.ts` (`TAILLE`). Garder les trois réponses visibles : avec quoi, où vont les fichiers, où en est le lot (DESIGN.md § 3).
 
 ## Pièges connus
 

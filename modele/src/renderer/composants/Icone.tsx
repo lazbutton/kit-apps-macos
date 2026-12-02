@@ -116,6 +116,13 @@ const ICONES = {
     </>,
   ),
   menu: i16(<path d="M2 8H14M2 4.5H14M2 11.5H14" />),
+  points: i16(
+    <>
+      <circle className="plein" cx="3.5" cy="8" r="1.1" />
+      <circle className="plein" cx="8" cy="8" r="1.1" />
+      <circle className="plein" cx="12.5" cy="8" r="1.1" />
+    </>,
+  ),
   "fleche-haut": i16(<path d="M8 12.5V3.5M11.5 7L8 3.5L4.5 7" />),
   loupe: i16(
     <>

@@ -10,11 +10,12 @@ Un outil sombre, calme et dense, dans le style de l'app de bureau **opencode** :
 
 ## 1. Principes
 
-1. **Le résultat d'abord.** Le centre montre ce que l'app produit (la file, un aperçu…). Aucune couleur vive ailleurs : vert, jaune et rouge sont réservés aux états, le bleu au focus, aux interrupteurs actifs et aux barres de progression.
-2. **Densité calme.** Texte à 13 px, contrôles de 24 à 28 px, séparateurs à peine visibles (blanc 8 %). On hiérarchise par la couleur du texte (fort, atténué, discret), pas par la taille ni le gras.
-3. **Réponse immédiate, jamais de blocage.** Un réglage a un effet visible tout de suite ; un travail long montre son étape et sa progression dans sa ligne ; le reste de l'interface reste utilisable. Jamais de spinner plein écran.
-4. **Natif sur Mac.** Feux tricolores intégrés (`hiddenInset`), zones de déplacement dans les en-têtes, menus et raccourcis ⌘ complets, menus contextuels natifs, coup d'œil (Espace), notifications et pastille du Dock.
-5. **Français partout** (§ 6).
+1. **Dire ce qui va se passer, puis ce qui s'est passé.** Avant : avec quel préréglage et où iront les fichiers (en-tête, accueil, fiche du préréglage, exemple de nom). Après : le résultat en un mot (« Prêt », « À vérifier », « Erreur »), sa raison en clair dans la ligne, et l'action utile (afficher les fichiers produits, relancer). Jamais de panneau vide, jamais de détail technique sans intérêt pour l'utilisateur (type MIME, identifiant).
+2. **Le résultat d'abord.** Le centre montre ce que l'app produit (la file, un aperçu…). Aucune couleur vive ailleurs : vert, jaune et rouge sont réservés aux états, le bleu au focus, aux interrupteurs actifs et aux barres de progression.
+3. **Densité calme.** Texte à 13 px, contrôles de 24 à 28 px, séparateurs à peine visibles (blanc 8 %). On hiérarchise par la couleur du texte (fort, atténué, discret), pas par la taille ni le gras.
+4. **Réponse immédiate, jamais de blocage.** Un réglage a un effet visible tout de suite ; un travail long montre son étape et sa progression dans sa ligne ; le reste de l'interface reste utilisable. Jamais de spinner plein écran.
+5. **Natif sur Mac.** Feux tricolores intégrés (`hiddenInset`), zones de déplacement dans les en-têtes, menus et raccourcis ⌘ complets, menus contextuels natifs, coup d'œil (Espace), notifications et pastille du Dock.
+6. **Français partout** (§ 6).
 
 ## 2. Jetons
 
@@ -30,7 +31,7 @@ Un outil sombre, calme et dense, dans le style de l'app de bureau **opencode** :
 | `--couche-4` | `#5c5c5c` | interrupteur éteint, point neutre, raccourci sur bouton primaire |
 | `--texte` | `#fafafa` | texte fort, valeurs, bouton primaire (fond) |
 | `--texte-attenue` | `#aeaeae` | libellés, éléments non choisis |
-| `--texte-discret` | `#808080` | légendes, aides, raccourcis, barre d'état (contraste 4,6 sur `--fond`) |
+| `--texte-discret` | `#808080` | légendes, aides, raccourcis, détails des lignes (contraste 4,6 sur `--fond`) |
 | `--texte-inverse` | `#161616` | texte sur fond clair (bouton primaire) |
 | `--bord-leger` / `--bord` / `--bord-fort` | blanc 8 / 10 / 20 % | séparateurs / anneaux / anneau du segment actif |
 | `--survol` / `--appui` | blanc 6 / 10 % | fond au survol / à l'appui, fond du bouton neutre |
@@ -54,11 +55,11 @@ Un outil sombre, calme et dense, dans le style de l'app de bureau **opencode** :
 
 ### Typographie
 
-Polices : `--sans` (**Inter**, embarquée dans `src/renderer/polices`, licence OFL) pour l'interface ; `--mono` (OpenMono, sinon SF Mono) pour les **valeurs** : nombres mesurés, chemins, étiquettes de nom, barre d'état, raccourcis.
+Polices : `--sans` (**Inter**, embarquée dans `src/renderer/polices`, licence OFL) pour l'interface ; `--mono` (OpenMono, sinon SF Mono) pour les **valeurs** : nombres mesurés, pourcentages, chemins, étiquettes de nom, raccourcis.
 
 | Jeton | Valeur | Usage |
 |---|---|---|
-| `--t-xs` | 11 px | titres de groupe, raccourcis, étiquettes, barre d'état |
+| `--t-xs` | 11 px | titres de groupe, raccourcis, étiquettes, comptes, nom du préréglage dans une ligne |
 | `--t-sm` | 12 px | libellés de champ, aides, petits boutons, valeurs mono |
 | `--t-base` | 13 px | texte courant, boutons, listes |
 | `--t-md` | 14 px | titre de dialogue, nom dans le rapport, titre d'un état vide |
@@ -71,8 +72,8 @@ Pas de gras plus épais, pas d'italique, pas de majuscules entières (sauf les �
 ### Espacements, tailles, rayons, mouvement, plans
 
 - **Grille de 2 px** : `--e-*` = 2, 4, 6, 8, 10, 12, 16, 24 px (`--e-1` à `--e-8`). Marges internes usuelles 8 à 16 px, écart entre contrôles 6 à 12 px.
-- **Hauteurs** : `--h-petit` 24 px (petit bouton, bouton icône), `--h-champ` et `--h-bouton` 28 px, `--h-ligne` 32 px (liste), `--h-entete` 52 px (aligné sur les feux tricolores), `--h-etat` 28 px (barre d'état).
-- **Largeurs** : `--l-barre` 232 px, `--l-inspecteur` 360 px, `--l-feux` 80 px (place des feux quand la barre est masquée), `--l-dialogue` 560 px, `--l-toast` 340 px.
+- **Hauteurs** : `--h-petit` 24 px (petit bouton, bouton icône), `--h-champ` et `--h-bouton` 28 px, `--h-ligne` 32 px (liste), `--h-entete` 52 px (aligné sur les feux tricolores).
+- **Largeurs** : `--l-barre` 232 px, `--l-inspecteur` 360 px (`--l-inspecteur-etroit` 300 px quand la fenêtre fait moins de 1100 px), `--l-feux` 80 px (place des feux quand la barre est masquée), `--l-dialogue` 560 px, `--l-toast` 340 px.
 - **Rayons** : `--r-xs` 2 (étiquette, pouce d'interrupteur), `--r-sm` 4 (petit bouton, interrupteur), `--r-md` 6 (boutons, champs, segments), `--r-lg` 8 (lignes de la file, toasts, groupes), `--r-xl` 10 (aperçu), `--r-2xl` 12 (dialogue, zone de dépôt, boîte de demande), `--r-pilule`.
 - **Mouvement** : `--d-rapide` 0,15 s (survols, bascules, apparitions), `--d-normal` 0,25 s (progression), `--d-boucle` / `--d-boucle-lente` pour les attentes. Aucune animation décorative.
 - **Plans** : `--z-depot` (voile de dépôt), `--z-voile` (dialogue), `--z-toasts`.
@@ -80,19 +81,22 @@ Pas de gras plus épais, pas d'italique, pas de majuscules entières (sauf les �
 ## 3. Mise en page
 
 ```
-┌ barre 232 ────────┬──────────── centre (souple) ──────────────┬─ inspecteur 360 ──┐
-│ (feux)        [▯] │ en-tête 52 : Préréglage · description      │ Rapport│Préréglage│
-│ Préréglages    +  │      [Tout annuler] [Vider] [+ Ajouter ⌘O] │                   │
-│ ▸ Copie    COPIE  │ ┌ zone de dépôt (vide) ou file de travaux ┐│ sections          │
-│   Archive  ARCH…  │ │ ○ nom.wav   48 Mo · Rendu   [Interview]  ││ repliables :      │
-│                   │ │   ▔▔▔▔▔▔▔▔▔▔▔▔ progression  Traitement 42 %││ contrôles,        │
-│ Dossier surveillé │ └──────────────────────────────────────────┘│ fichiers produits,│
-│ (·) Exports    12 │ barre d'état : surveillance · compteurs     │ informations      │
-│ ⚙ Réglages     ⌘, │                                              │                   │
-└───────────────────┴──────────────────────────────────────────────┴───────────────────┘
+┌ barre 232 ──────────┬──────────── centre (souple) ─────────────────┬─ inspecteur 360 ─────────┐
+│ (feux)          [▯] │ ≡ Copie vérifiée ⌄   ▭ Fichiers produits dans │ Préréglage des prochains │
+│ Préréglages      +  │   « Traités »            [+ Ajouter des fichiers]│ fichiers : nom, ce qu'il │
+│ ▸ Copie vérifiée  … │ ┌ carte du lot ─────────────────────────────┐ │ fait, où vont les        │
+│   Archive           │ │ ◌ Traitement en cours  5 sur 7   62 % · reste│ │ fichiers (exemple de     │
+│                     │ │ ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬░░░░░░    [Pause] [Tout annuler]│ │ nom), paramètres         │
+│ Dossier surveillé   │ │ (Tous 7) ● En cours 2 ● Prêt 1 ● À vérifier 3│ │                          │
+│ (·) Exports      12 │ └───────────────────────────────────────────┘ │ — ou, un fichier choisi :│
+│                     │ (◔) Interview.wav                        42 % │ Rapport : encadré du     │
+│                     │     Rendu WAV 1/2 · 48 Mo                     │ résultat, fichiers       │
+│                     │ (✓) Live.wav                             Prêt │ produits, contrôles,     │
+│ ⚙ Réglages       ⌘, │     −13,9 → −23,0 LUFS · pic −9,8 dBFS       │ informations, journal    │
+└─────────────────────┴───────────────────────────────────────────────┴──────────────────────────┘
 ```
 
-Fenêtre de 1240 × 780 par défaut (position mémorisée), au moins 820 × 560. La barre latérale (⌃⌘S) et l'inspecteur (⌘I) se masquent ; sans barre, l'en-tête du centre laisse `--l-feux` aux feux tricolores. Les dialogues (réglages ⌘,, dossier surveillé ⇧⌘O) passent au-dessus d'un voile.
+Fenêtre de 1240 × 780 par défaut (position mémorisée), au moins 820 × 560. Trois questions trouvent toujours leur réponse à l'écran : **avec quoi** (le préréglage, dans l'en-tête et la barre latérale), **où** (la destination des fichiers produits, dans l'en-tête et la fiche du préréglage) et **où en est-on** (la carte du lot et chaque ligne). File vide : l'accueil explique le fonctionnement en trois points. La barre latérale (⌃⌘S) et l'inspecteur (⌘I) se masquent ; sans barre, l'en-tête du centre laisse `--l-feux` aux feux tricolores et montre le dossier surveillé. Les dialogues (réglages ⌘,, dossier surveillé ⇧⌘O) passent au-dessus d'un voile.
 
 ## 4. Composants
 
@@ -103,7 +107,7 @@ Fenêtre de 1240 × 780 par défaut (position mémorisée), au moins 820 × 560.
 | Raccourci | `kbd` | mono 11 px discret, après le libellé : `⌘O`, `⇧⌘O`, `⌘,`. |
 | Icône | `<Icone nom>` / `.ico` | SVG 16 × 16 au trait de 1 px (jeu d'opencode), `currentColor` ; une icône pleine utilise `.plein`. Liste dans le catalogue. |
 | Segment | `<Segment>` / `.segment` | choix exclusif de 2 à 4 options courtes ; piste `--couche-1`, option active `--fond` cerclée de `--bord-fort`. `petit`, `plein` ; `compte` sur une option : nombre mono discret après le libellé (filtres). |
-| Onglets | `<Onglets>` / `.onglets` | en-tête d'un panneau ; onglet actif sur `--couche-1`. |
+| Onglets | `<Onglets>` / `.onglets` | en-tête d'un panneau à plusieurs vues ; onglet actif sur `--couche-1`. (L'inspecteur n'en a pas : son contenu suit la sélection.) |
 | Champ | `<Champ>` / `.champ` | grille libellé 118 px / contrôle (`large` : 170 px, dans un dialogue) ; `bloc` pour un texte long ; `aide` ou `erreur` dessous. |
 | Saisie | `<ChampTexte>` / `.saisie` | 28 px, fond `--fond`, `--elevation-champ` ; focus : contour `--accent-texte` ; `.invalide` : contour rouge ; `.mono` pour un modèle ou un chemin. |
 | Nombre | `<ChampNombre>` / `.nombre` | curseur de 2 px rempli jusqu'à la valeur (`--p`), échelle logarithmique si la plage est large ; valeur mono éditable (↑↓, Maj ×10) ; unité. |
@@ -114,19 +118,26 @@ Fenêtre de 1240 × 780 par défaut (position mémorisée), au moins 820 × 560.
 | Section | `<Section>` / `details.section` | titre 530 + chevron, `compte` mono ou `note` ; ouverture mémorisée. |
 | Groupe de champs | `<GroupeChamps>` / `details.groupe-champs` | encadré `--bord-leger`, titre 12 px, actions à droite (retirer). |
 | Bannière | `<Banniere>` / `.banniere` | information au-dessus d'un formulaire (lecture seule…) ou `.erreur`. |
-| Liste | `.liste li` | 32 px, icône, nom tronqué, `note` mono à droite ; les `actions` remplacent la note au survol ; élément choisi `--couche-1` ; `.alerte` : icône `--alerte` pour un problème en cours (dossier surveillé introuvable), expliqué dans la bulle. |
+| Liste | `.liste li` | 32 px, icône, nom tronqué, `note` mono à droite ; les `actions` (bouton « … », icône `points`) apparaissent au survol ; élément choisi `--couche-1` ; `.alerte` : icône `--alerte` pour un problème en cours (dossier surveillé introuvable), expliqué dans la bulle. |
 | Étiquette | `<Etiquette>` / `.etiquette` | 16 px, 11 px, angles de 2 px, anneau de 0,5 px. Variantes `ok`, `attention`, `erreur`, `info`, `accent`, `mono`. |
-| Pastille | `<PastilleEtat>`, `<PastilleNiveau>` / `.pastille` | icône 16 px d'un état de travail (roue pendant le calcul) ou d'un niveau de contrôle. |
-| Point | `<Point>` / `.point` | 6 px : état d'une surveillance, d'une connexion. |
-| Progression | `<Progression>` / `.progression` | barre de 2 px `--accent-texte` ; `null` = indéterminée (va-et-vient). |
-| Zone de dépôt | `<Depot>` / `.zone-depot`, `.recouvrement-depot` | fichiers et dossiers glissés depuis le Finder ; voile bleu en pointillés pendant le survol ; état vide encadré quand la file est vide. |
-| Barre de filtres | `.barre-filtres` | 40 px sous l'en-tête quand la file n'est pas vide : `<Segment petit>` avec comptes (Tous, En cours, À vérifier, Terminés ; ⌘1 à ⌘4), actions fantômes à droite (Relancer les échecs, Vider les terminés). Un filtre vide montre un `<Vide>` avec « Tout afficher ». |
-| Ligne de travail | `<LigneTravail>` / `.travail` | pastille, nom, méta mono (taille · étape · résultat ou erreur), étiquette du préréglage, état à droite ; actions au survol ; barre de progression au pied ; menu contextuel natif (dont « Traiter en premier ») ; ↑↓ Espace Entrée ⌫ ⌘↑. Hauteur fixe 52 px + 2 px d'écart : la file est **virtuelle** (`.travaux-liste` de hauteur `--total`, chaque ligne placée par `--y`), seules les lignes visibles existent. |
-| Rapport | `<Rapport>` / `.rapport-tete`, `.controles`, `.fichiers`, `.infos`, `.journal` | état et code d'erreur (étiquette mono), essai, reprise, résumé mono, actions ; contrôles (pastille, libellé, détail, mesure et attendu en mono) ; fichiers produits ; informations ; journal du travail (bloc mono 11 px sur `--fond-profond`, ouvert d'office en cas d'erreur). |
+| Pastille de niveau | `<PastilleNiveau>` / `.pastille` | icône 16 px d'un niveau de contrôle (conforme, information, à vérifier, erreur). |
+| Point | `<Point>` / `.point` | 6 px : état d'une surveillance, d'une catégorie de travaux (`ok`, `attention`, `erreur`, `actif` en `--accent-texte`). |
+| Progression | `<Progression>` / `.progression` | barre de 2 px `--accent-texte` ; `null` = indéterminée (va-et-vient) ; `.epaisse` (4 px, bouts ronds) pour le lot, `.en-pause` grise. |
+| Zone de dépôt | `<Depot>` / `.zone-depot`, `.recouvrement-depot` | fichiers et dossiers glissés depuis le Finder sur tout le centre ; voile bleu en pointillés pendant le survol ; quand la file est vide, l'accueil encadré en pointillés. |
+| Sélecteur de préréglage | `SelecteurPrereglage` / `.selecteur` | en-tête du centre : nom du préréglage des prochains fichiers (14 px, 530) + chevron ; ouvre la liste (menu natif), utile sans barre latérale. |
+| Destination | `Destination` / `.destination` | à côté du sélecteur : « Fichiers produits dans « Traités » » (phrase complète dans la bulle) ; un clic ouvre les réglages. |
+| Accueil | `Accueil` / `.accueil` | file vide : icône dans un rond de 48 px, titre 20 px (le seul grand texte), « Ils seront traités avec … », trois points dans un encadré léger (originaux intacts, où vont les fichiers avec un exemple de nom, résultats vérifiés), actions, fichiers acceptés. |
+| Carte du lot | `CarteLot` / `.carte-lot` | en tête de la file : état du lot (titre + détail), avancement 4 px qui inclut les fichiers en cours, pourcentage et temps restant en mono ; actions du moment (Pause, Tout annuler ; une fois fini : Afficher les fichiers produits) ; compteurs-filtres ; Relancer les échecs, Retirer les terminés. |
+| Compteur-filtre | `<Puce>` / `.puce` | pilule de 24 px : point de couleur, libellé, nombre mono ; active : `--couche-2` cerclée ; dans un `radiogroup` ; un compteur à zéro est caché (sauf « Tous » et le filtre en cours) ; ⌘1 à ⌘5. |
+| Badge d'état | `<BadgeEtat>` / `.badge-etat` | rond de 28 px teinté par le résultat (`--ok-fond`, `--alerte-fond`, `--danger-fond`, sinon `--couche-1`), icône 16 px ; pendant le calcul, anneau de 2 px `--accent-texte` rempli selon `--avance` (0 à 100), tournant quand la durée est inconnue. |
+| Ligne de travail | `<LigneTravail>` / `.travail` | badge, nom (tronqué au milieu) et état en un mot à droite (« 42 % » mono, « Prêt » vert, « À vérifier » jaune, « Erreur » rouge) ; dessous, en clair : l'étape, le résultat (`resume`, mono), **la raison d'un « à vérifier »** (premier contrôle concerné) ou le message d'erreur ; le préréglage seulement si la file en mêle plusieurs ; actions au survol dans une petite barre flottante ; ↑↓ Espace Entrée ⌫ ⌘↑ Échap. 56 px + 2 d'écart, liste **virtuelle** (`.travaux-liste` de hauteur `--total`, lignes placées par `--y`). |
+| Rapport | `<Rapport>` / `.rapport-tete`, `.controles`, `.fichiers`, `.infos`, `.journal` | badge, nom, ligne d'état (état coloré, préréglage, heure, durée, essai) ; **encadré** du résultat ; actions ; fichiers produits (noms tronqués au milieu), contrôles, informations, journal (ouvert d'office en cas d'erreur). |
+| Encadré | `<Encadre>` / `.encadre` | le résultat en clair : titre (coloré selon le ton), corps, action utile (Relancer, Traiter en premier…) ; fond teinté sans contour (`--ok-fond`, `--alerte-fond`, `--danger-fond`), neutre sinon. |
+| Fiche du préréglage | `FichePrereglage` / `.fiche-tete` | inspecteur sans fichier choisi : nom + étiquette « Intégré » ou « Personnel », description, Dupliquer (pour modifier) ; « Fichiers produits » (emplacement, exemple de nom, conflit, lien vers les réglages) ; paramètres construits depuis le schéma (lecture seule pour un intégré). |
+| Nom de fichier | `<NomFichier>` / `.nom-fichier` | tronqué au milieu : le début se raccourcit, les 12 derniers caractères (suffixe, extension) restent lisibles. |
 | État vide | `<Vide>` / `.vide` | icône, titre, phrase qui dit quoi faire, action, note. |
 | Toast | `toast()` / `.toast` | en bas à droite, icône du type (`ok`, `attention`, `erreur`, info) ; erreur 12 s, sinon 4,5 s ; un détail, au plus une action. |
 | Dialogue | `<Dialogue>` / `.voile > .dialogue` | 560 px, sections titrées en 11 px, pied : action secondaire à gauche (`.gauche`), Annuler + un bouton primaire ; Échap ferme. |
-| Barre d'état | `.barre-etat` | une ligne mono 11 px : surveillance à gauche (point jaune et message si le dossier est introuvable, « scrutation » sur un volume réseau) ; « En pause » en `--alerte` ; à droite l'avancement du lot (« Lot : 4/6 · 47 % · reste ~2 min ») ou les compteurs. |
 | Boîte de demande | `.boite` | pour une app qui dialogue avec une IA : zone de texte + pied (mode, modèle, bouton rond ↑), `.suggestions`. |
 | Aperçu | `.cadre` | image ou forme d'onde sur `--fond-profond`, rayon 10 ; `.calcul` atténue et montre la barre. |
 
@@ -139,10 +150,10 @@ Fenêtre de 1240 × 780 par défaut (position mémorisée), au moins 820 × 560.
 | Focus clavier | anneau 2 px `--accent-texte` (`:focus-visible`) ; champ : contour `--accent-texte` |
 | Désactivé, lecture seule | opacité 0,4 à 0,5, sans interaction |
 | Choisi | fond `--couche-1` (liste, ligne), `--fond` cerclé (segment) |
-| Travail | En attente (horloge) → Analyse… / Traitement 42 % / Vérification… (roue, barre) → OK (vert) / Attention (jaune) / Erreur (rouge) / Annulé (gris) ; Nouvel essai… (jaune, message de l'erreur passagère en discret) ; « repris » dans la méta après une interruption |
-| File en pause | bouton Reprendre (icône lecture) dans l'en-tête, « En pause » jaune dans la barre d'état ; les travaux commencés se terminent |
-| Vide | phrase discrète qui dit quoi faire (« Déposez des fichiers ou des dossiers ») |
-| Erreur | toast `.erreur` avec le message utile (fin de la sortie de l'outil), bannière dans un formulaire, texte rouge dans la ligne ; dans le rapport : code stable (`ENOENT`, `ESPACE`, `INACTIVITE`…) et journal |
+| Travail | En attente (horloge) → Analyse… / 42 % / Vérification… (anneau) → Prêt (vert) / À vérifier (jaune) / Erreur (rouge) / Annulé (gris) ; Nouvel essai (jaune, l'erreur passagère dans la ligne) ; « repris après une interruption » dans la ligne |
+| File en pause | carte du lot : titre « En pause », barre grise, bouton Reprendre ; les travaux commencés se terminent |
+| Vide | l'accueil explique le fonctionnement et dit quoi faire ; un filtre sans résultat propose « Tout afficher » ; l'inspecteur n'est jamais vide (fiche du préréglage) |
+| Erreur | dans le rapport, encadré rouge « Rien n'a été produit » : message utile, code stable (`ENOENT`, `ESPACE`, `INACTIVITE`…), Relancer ; message rouge dans la ligne ; toast pour une action refusée ; bannière dans un formulaire |
 
 ## 6. Rédaction
 
@@ -150,6 +161,7 @@ Fenêtre de 1240 × 780 par défaut (position mémorisée), au moins 820 × 560.
 - Boutons : verbe à l'infinitif (« Ajouter », « Surveiller », « Enregistrer ») ou nom court (« Réglages »).
 - Ponctuation : `…` (un caractère), guillemets « », **espace insécable** avant `: ; ? !` et dans les guillemets. Les composants l'appliquent aux aides, erreurs, toasts et états vides (`typo()` de `src/commun/format.ts`) ; dans le JSX, écrire `&nbsp;:`.
 - Nombres : `src/commun/format.ts` — `nombre(-13.94)` → « −13,9 » (signe moins typographique), `mesure(-23, "LUFS")`, `taille()` → « 12 Mo », `dureeMedia()` → « 32:07 », `dureeCalcul()` → « 2,4 s », `pluriel()`. Les valeurs mono éditables gardent le point décimal.
+- Résultats : un mot d'abord (« Prêt », « À vérifier », « Erreur »), la raison ensuite, en phrase (« Gain de place de l'archive : 0 % — le fichier est sans doute déjà compressé »). Les libellés, mesures et détails des contrôles s'affichent tels quels dans la file : les écrire pour l'utilisateur.
 - Erreurs : dire ce qui s'est passé puis quoi faire (« ffmpeg introuvable : installez-le (Homebrew) ou indiquez son chemin dans les réglages. »). Ne jamais afficher un secret, seulement `sk-ant-…a1b2`.
 
 ## 7. Accessibilité et sécurité
@@ -168,3 +180,5 @@ Fenêtre de 1240 × 780 par défaut (position mémorisée), au moins 820 × 560.
 | Montrer l'étape et la progression dans la ligne du travail | Bloquer l'interface ou afficher un spinner plein écran |
 | Un seul bouton primaire par zone | Plusieurs boutons blancs côte à côte |
 | Montrer le nouveau composant dans le catalogue | Laisser un composant sans exemple visible |
+| Dire avec quoi, où, et où en est le lot, sans qu'on le demande | Cacher la destination des fichiers dans les réglages, laisser un panneau vide |
+| Expliquer un résultat dans sa ligne (la raison d'un « à vérifier ») | Obliger à ouvrir le rapport pour comprendre, afficher un détail technique (type MIME) |

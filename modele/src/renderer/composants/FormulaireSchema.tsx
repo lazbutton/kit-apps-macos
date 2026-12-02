@@ -37,6 +37,8 @@ export function FormulaireSchema(props: {
   entete?: ReactNode;
   titreEntete?: string;
   binaires?: EtatBinaire[];
+  /** Contenu ajouté à la fin d'une section, par clé (ex. un aperçu qui suit les valeurs saisies). */
+  apres?: Partial<Record<string, ReactNode>>;
 }) {
   const ctx: Contexte = { lectureSeule: !!props.lectureSeule, mise: props.mise, binaires: props.binaires, cle: props.cle };
   const champs = visibles(props.schema, props.valeur);
@@ -68,6 +70,7 @@ export function FormulaireSchema(props: {
           ) : (
             <Liste schema={s as SchemaListe} valeur={props.valeur[cle]} onChange={(v) => changer(cle, v)} ctx={ctx} />
           )}
+          {props.apres?.[cle]}
         </Conteneur>
       ))}
     </>

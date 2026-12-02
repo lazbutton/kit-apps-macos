@@ -1,4 +1,4 @@
-/* Mise en page de la fenêtre (voir DESIGN.md § 3) : barre latérale, centre, inspecteur, barre d'état. */
+/* Mise en page de la fenêtre (voir DESIGN.md § 3) : barre latérale, centre, panneau de droite. */
 
 .app {
   display: grid;
@@ -85,38 +85,62 @@
   gap: var(--e-3);
 }
 
-.barre-etat {
-  display: flex;
-  align-items: center;
-  gap: var(--e-6);
-  height: var(--h-etat);
-  flex: none;
-  padding: 0 var(--e-7);
-  border-top: 1px solid var(--bord-leger);
-  color: var(--texte-discret);
-  font: var(--t-xs) var(--mono);
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-.barre-etat .gauche {
+/* en-tête du centre : ce qui arrivera aux fichiers ajoutés (préréglage, destination) */
+.contexte {
   display: flex;
   flex: 1;
   align-items: center;
-  gap: var(--e-3);
+  gap: var(--e-2);
   min-width: 0;
 }
-/* un long message (dossier introuvable…) se termine par « … » ; il est entier dans la bulle */
-.barre-etat .gauche > span {
-  min-width: 0;
+/* faute de place, la destination se réduit d'abord (jusqu'à son icône), le nom du préréglage reste */
+.selecteur {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--e-3);
+  min-width: 96px;
+  height: var(--h-bouton);
+  padding: 0 var(--e-4) 0 var(--e-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  font-size: var(--t-md);
+  font-weight: var(--g-moyen);
+  transition: background var(--d-rapide);
+}
+.selecteur:hover {
+  background: var(--survol);
+}
+.selecteur > span,
+.destination > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.barre-etat .erreur {
-  color: var(--danger);
+.selecteur .ico,
+.destination .ico {
+  flex: none;
+  color: var(--texte-discret);
 }
-.barre-etat .alerte {
-  color: var(--alerte);
+.destination {
+  display: inline-flex;
+  flex: 0 100 auto;
+  align-items: center;
+  gap: var(--e-3);
+  min-width: 0;
+  height: var(--h-petit);
+  padding: 0 var(--e-4);
+  border: 0;
+  border-radius: var(--r-pilule);
+  background: transparent;
+  color: var(--texte-discret);
+  font-size: var(--t-sm);
+  transition: background var(--d-rapide), color var(--d-rapide);
+}
+.destination:hover {
+  background: var(--survol);
+  color: var(--texte-attenue);
 }
 
 /* ------------------------------------------------------------ inspecteur */
@@ -124,12 +148,26 @@
   display: flex;
   flex-direction: column;
   width: var(--l-inspecteur);
+  flex: none;
   min-height: 0;
   border-left: 1px solid var(--bord-leger);
   background: var(--fond);
 }
 .inspecteur .entete {
-  padding: 0 var(--e-5);
+  justify-content: space-between;
+  padding: 0 var(--e-5) 0 var(--e-7);
+}
+.entete-titre {
+  overflow: hidden;
+  color: var(--texte-attenue);
+  font-weight: var(--g-moyen);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  .inspecteur {
+    width: var(--l-inspecteur-etroit);
+  }
 }
 .panneau {
   flex: 1;
@@ -200,4 +238,10 @@
 }
 .catalogue .boite {
   max-width: 560px;
+}
+.catalogue .etroit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  width: 220px;
 }

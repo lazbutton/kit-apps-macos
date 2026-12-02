@@ -1,37 +1,38 @@
-import { Onglets } from "../composants/Segment";
-import { Vide } from "../composants/Vide";
-import { selection, travaux, ui } from "../etat/app";
+import { useEffect } from "react";
+import { BoutonIcone } from "../composants/Boutons";
+import { selection, travaux } from "../etat/app";
 import { useMagasin } from "../etat/magasin";
-import { EditeurPrereglage } from "./EditeurPrereglage";
+import { FichePrereglage } from "./FichePrereglage";
 import { Rapport } from "./Rapport";
 
-/** Inspecteur : rapport du travail choisi, ou paramètres du préréglage actif. */
-export function Inspecteur() {
-  const { onglet } = useMagasin(ui);
+/**
+ * Panneau de droite, jamais vide : le rapport du fichier choisi dans la file ; sinon, la fiche du
+ * préréglage qui sera appliqué aux prochains fichiers. Échap (ou ×) referme le rapport.
+ */
+export function Inspecteur({ onReglages }: { onReglages: () => void }) {
   const id = useMagasin(selection);
   const travail = useMagasin(travaux).find((t) => t.id === id);
+  const ouvert = !!travail;
+
+  // Échap referme le rapport, sauf pendant une saisie ou dans un dialogue
+  useEffect(() => {
+    if (!ouvert) return;
+    const touche = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".voile")) return;
+      if ((e.target as HTMLElement | null)?.closest("input, textarea, select")) return;
+      selection.ecrire(null);
+    };
+    window.addEventListener("keydown", touche);
+    return () => window.removeEventListener("keydown", touche);
+  }, [ouvert]);
+
   return (
     <aside className="inspecteur">
       <header className="entete glisser">
-        <Onglets
-          etiquette="Inspecteur"
-          valeur={onglet}
-          onChange={(o) => ui.ecrire((u) => ({ ...u, onglet: o }))}
-          options={[
-            { valeur: "rapport", libelle: "Rapport" },
-            { valeur: "prereglage", libelle: "Préréglage" },
-          ]}
-        />
+        <span className="entete-titre">{travail ? "Rapport" : "Préréglage des prochains fichiers"}</span>
+        {travail && <BoutonIcone icone="fermer" titre="Fermer le rapport (Échap)" onClick={() => selection.ecrire(null)} />}
       </header>
-      <div className="panneau">
-        {onglet === "prereglage" ? (
-          <EditeurPrereglage />
-        ) : travail ? (
-          <Rapport travail={travail} />
-        ) : (
-          <Vide icone="fichier">Choisissez un fichier dans la file pour voir son rapport.</Vide>
-        )}
-      </div>
+      <div className="panneau">{travail ? <Rapport travail={travail} /> : <FichePrereglage onReglages={onReglages} />}</div>
     </aside>
   );
 }

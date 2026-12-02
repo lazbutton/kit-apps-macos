@@ -55,7 +55,7 @@ export const traiter: FonctionTraitement = async (ctx, p, env) => {
   ctx.info("Taille", taille(avant.size));
   try {
     const res = await executerOuEchouer(env.binaire("file"), { args: ["-b", "--mime-type", entree], signal, delaiMs: 10_000 });
-    ctx.info("Type", res.sortie.trim() || "inconnu", { ligne: true });
+    ctx.info("Type", res.sortie.trim() || "inconnu");
   } catch (e) {
     if (estAnnulation(e)) throw e;
     ctx.info("Type", "inconnu");

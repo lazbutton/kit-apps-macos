@@ -34,19 +34,27 @@ const ICONES_ETATS: Partial<Record<EtatTravail, NomIcone>> = {
   annule: "annule",
 };
 
-/** Pastille d'un travail : horloge, roue qui tourne pendant le calcul, puis le résultat. */
-export function PastilleEtat({ etat }: { etat: EtatTravail }) {
+/**
+ * Badge rond de 28 px d'un travail : teinté par le résultat (prêt, à vérifier, erreur), anneau de
+ * progression pendant le traitement (tournant quand la durée est inconnue). `nouvelEssai` : erreur
+ * passagère, le travail attend sa nouvelle tentative.
+ */
+export function BadgeEtat({ etat, progression = null, nouvelEssai }: { etat: EtatTravail; progression?: number | null; nouvelEssai?: boolean }) {
   if (estActif(etat)) {
+    const connue = etat === "traitement" && progression !== null;
     return (
-      <span className="pastille" title={LIBELLES_ETATS[etat]}>
-        <span className="spin" />
+      <span className={cx("badge-etat", "actif", !connue && "indetermine")} title={LIBELLES_ETATS[etat]}>
+        <svg className="anneau" viewBox="0 0 28 28" aria-hidden="true">
+          <circle className="piste" cx="14" cy="14" r="12" />
+          <circle className="arc" cx="14" cy="14" r="12" pathLength={100} style={connue ? { "--avance": String(Math.round(progression * 100)) } : undefined} />
+        </svg>
       </span>
     );
   }
-  const icone = ICONES_ETATS[etat] ?? "horloge";
+  const variante = nouvelEssai ? "attention" : VARIANTE_ETAT[etat];
   return (
-    <span className={cx("pastille", VARIANTE_ETAT[etat] !== "neutre" && VARIANTE_ETAT[etat])} title={LIBELLES_ETATS[etat]}>
-      <Icone nom={icone} />
+    <span className={cx("badge-etat", variante !== "neutre" && variante)} title={nouvelEssai ? "Nouvel essai" : LIBELLES_ETATS[etat]}>
+      <Icone nom={nouvelEssai ? "relancer" : (ICONES_ETATS[etat] ?? "horloge")} />
     </span>
   );
 }
@@ -62,7 +70,8 @@ export function PastilleNiveau({ niveau }: { niveau: Niveau }) {
   );
 }
 
-export const Point = ({ etat }: { etat?: "ok" | "attention" | "erreur" }) => <span className={cx("point", etat)} />;
+/** Point de 6 px : état d'une surveillance, d'une catégorie de travaux (`actif` : en cours). */
+export const Point = ({ etat }: { etat?: "ok" | "attention" | "erreur" | "actif" }) => <span className={cx("point", etat)} />;
 
 /** Barre de 2 px : fraction de 0 à 1, ou null pour une attente sans durée connue. */
 export function Progression({ valeur, className }: { valeur: number | null; className?: string }) {

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { cheminCourt } from "@commun/format";
+import { exempleSortie, phraseDestination } from "@commun/nommage";
 import { SCHEMA_REGLAGES, type Reglages } from "@commun/reglages";
 import { valider } from "@commun/schema";
 import { SECRETS } from "@commun/traitement";
@@ -7,10 +9,9 @@ import { appeler } from "../api";
 import { Bouton } from "../composants/Boutons";
 import { Champ } from "../composants/Champs";
 import { Dialogue } from "../composants/Dialogue";
-import { cheminCourt } from "@commun/format";
 import { FormulaireSchema } from "../composants/FormulaireSchema";
 import { Banniere } from "../composants/Vide";
-import { infos, reglages, secrets } from "../etat/app";
+import { infos, reglages, secrets, usePrereglageActif } from "../etat/app";
 import { useMagasin } from "../etat/magasin";
 import { toast } from "../etat/toasts";
 
@@ -62,6 +63,7 @@ export function DialogueReglages({ onFermer }: { onFermer: () => void }) {
         valeur={brouillon as unknown as Record<string, unknown>}
         onChange={(v) => setBrouillon(v as unknown as Reglages)}
         binaires={binaires}
+        apres={{ sortie: <ApercuSortie sortie={brouillon.sortie} /> }}
       />
       {SECRETS.length > 0 && (
         <section>
@@ -85,6 +87,20 @@ export function DialogueReglages({ onFermer }: { onFermer: () => void }) {
         </section>
       )}
     </Dialogue>
+  );
+}
+
+/** Exemple concret de nom et d'emplacement, recalculé à chaque frappe : le modèle de nom devient lisible. */
+function ApercuSortie({ sortie }: { sortie: Reglages["sortie"] }) {
+  const p = usePrereglageActif();
+  const i = useMagasin(infos);
+  if (!p) return null;
+  return (
+    <Champ libelle="Exemple" large aide={`Pour Entretien.wav traité avec « ${p.nom} » : ${phraseDestination(sortie, i?.dossierPerso)}.`}>
+      <div className="controle">
+        <span className="mono selectionnable">{exempleSortie(sortie, p.etiquette, p.nom)}</span>
+      </div>
+    </Champ>
   );
 }
 

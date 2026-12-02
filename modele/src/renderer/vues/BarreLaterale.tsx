@@ -26,7 +26,7 @@ export function BarreLaterale(props: { onReglages: () => void; onSurveiller: () 
       { id: "supprimer", libelle: "Supprimer", actif: !p.integre },
     ]);
     if (choix === "dupliquer") await dupliquerPrereglage(p.id);
-    if (choix === "modifier") ui.ecrire((u) => ({ ...u, inspecteur: true, onglet: "prereglage" }));
+    if (choix === "modifier") ui.ecrire((u) => ({ ...u, inspecteur: true }));
     if (choix === "surveiller") props.onSurveiller();
     if (choix === "supprimer") await supprimerPrereglage(p);
   };
@@ -40,7 +40,7 @@ export function BarreLaterale(props: { onReglages: () => void; onSurveiller: () 
         <div className="groupe">
           <div className="groupe-titre">
             <span>Préréglages</span>
-            <BoutonIcone icone="plus" titre="Nouveau préréglage, copie de l'actif (⌘N)" petite onClick={() => void dupliquerPrereglage()} />
+            <BoutonIcone icone="plus" titre="Nouveau préréglage, copie de celui qui est choisi (⌘N)" petite onClick={() => void dupliquerPrereglage()} />
           </div>
           <ul className="liste" role="listbox" aria-label="Préréglages">
             {liste.map((p) => (
@@ -51,7 +51,7 @@ export function BarreLaterale(props: { onReglages: () => void; onSurveiller: () 
                 className={cx(p.id === actif?.id && "actif")}
                 title={p.integre ? `${p.description}\nPréréglage intégré (lecture seule)` : p.description}
                 onClick={() => choisirPrereglage(p.id)}
-                onDoubleClick={() => ui.ecrire((u) => ({ ...u, inspecteur: true, onglet: "prereglage" }))}
+                onDoubleClick={() => ui.ecrire((u) => ({ ...u, inspecteur: true }))}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   void menuPrereglage(p);
@@ -59,7 +59,17 @@ export function BarreLaterale(props: { onReglages: () => void; onSurveiller: () 
               >
                 <Icone nom={p.integre ? "curseurs" : "fichier"} />
                 <span className="nom">{p.nom}</span>
-                <span className="note">{p.etiquette}</span>
+                <span className="actions">
+                  <BoutonIcone
+                    icone="points"
+                    titre="Dupliquer, modifier, supprimer…"
+                    petite
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void menuPrereglage(p);
+                    }}
+                  />
+                </span>
               </li>
             ))}
           </ul>
