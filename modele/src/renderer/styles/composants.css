@@ -537,6 +537,9 @@ input.interrupteur:disabled {
 .liste li.actif .ico {
   color: var(--texte-attenue);
 }
+.liste li.alerte .ico {
+  color: var(--alerte);
+}
 .liste .nom {
   flex: 1;
   min-width: 0;
@@ -846,7 +849,8 @@ details[open] > summary .chevron {
   outline-offset: -10px;
   transition: background var(--d-rapide), outline-color var(--d-rapide);
 }
-.zone-depot .vide {
+.zone-depot .vide,
+.depot > .vide {
   flex: 1;
 }
 .recouvrement-depot {
@@ -874,6 +878,24 @@ details[open] > summary .chevron {
 }
 
 /* ------------------------------------------------------------ file de travaux */
+.barre-filtres {
+  display: flex;
+  align-items: center;
+  gap: var(--e-6);
+  height: 40px;
+  flex: none;
+  padding: 0 var(--e-6) 0 var(--e-7);
+  border-bottom: 1px solid var(--bord-leger);
+}
+.barre-filtres .outils {
+  margin-left: auto;
+}
+.segment .compte {
+  margin-left: var(--e-3);
+  color: var(--texte-discret);
+  font: var(--t-xs) var(--mono);
+  letter-spacing: 0;
+}
 .travaux {
   flex: 1;
   min-height: 0;
@@ -882,6 +904,25 @@ details[open] > summary .chevron {
   overflow-y: auto;
   list-style: none;
   outline: none;
+}
+/* liste virtuelle : seules les lignes visibles existent, placées par --y dans une hauteur totale --total */
+.travaux-liste {
+  position: relative;
+  height: var(--total);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.travaux-liste > .travail {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 52px;
+  transform: translateY(var(--y));
+}
+.travaux-liste > .travail + .travail {
+  margin-top: 0;
 }
 .travail {
   position: relative;
@@ -1084,6 +1125,19 @@ details[open] > summary .chevron {
   font: var(--t-sm) var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.journal {
+  max-height: 240px;
+  margin: 0;
+  padding: var(--e-4) var(--e-5);
+  overflow: auto;
+  border-radius: var(--r-md);
+  background: var(--fond-profond);
+  color: var(--texte-attenue);
+  font: var(--t-xs) / 1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 /* ------------------------------------------------------------ boîte de demande (apps qui dialoguent avec une IA) */

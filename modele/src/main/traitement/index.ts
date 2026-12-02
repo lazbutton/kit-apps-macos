@@ -15,21 +15,11 @@ import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
 import { pourcentage, taille } from "@commun/format";
-import type { Prereglage } from "@commun/prereglage";
-import type { Reglages } from "@commun/reglages";
-import type { NomBinaire } from "@commun/traitement";
 import type { Controle } from "@commun/types";
-import { dossierDeSortie, nomDeSortie, type Sorties } from "../fichiers";
+import type { FonctionTraitement } from "../environnement";
+import { dossierDeSortie, nomDeSortie } from "../fichiers";
 import { estAnnulation, executer, executerOuEchouer } from "../processus";
-import type { ContexteTravail, ResultatTravail } from "../travaux";
 import { controleArchive, controleCopie, controleGain, controleNom, controleSourceIntacte, controleTaille, controleVide } from "./controles";
-
-export interface Environnement {
-  reglages: Reglages;
-  sorties: Sorties;
-  /** Chemin d'un outil externe (lève une erreur explicite s'il est introuvable). */
-  binaire: (nom: NomBinaire) => string;
-}
 
 /** Compte les octets qui passent (progression) et peut limiter le débit (démonstration). */
 function compteur(avancer: (octets: number) => void, debitMaxMo: number | null): Transform {
@@ -54,7 +44,7 @@ async function empreinte(flux: Readable, signal: AbortSignal): Promise<string> {
 
 const empreinteFichier = (chemin: string, signal: AbortSignal) => empreinte(fs.createReadStream(chemin), signal);
 
-export async function traiter(ctx: ContexteTravail, p: Prereglage, env: Environnement): Promise<ResultatTravail> {
+export const traiter: FonctionTraitement = async (ctx, p, env) => {
   const { entree } = ctx.travail;
   const { signal } = ctx;
   const { sortie: reglagesSortie } = env.reglages;
@@ -82,8 +72,9 @@ export async function traiter(ctx: ContexteTravail, p: Prereglage, env: Environn
     const dossier = dossierDeSortie(entree, reglagesSortie);
     const base = nomDeSortie(reglagesSortie.modele, { entree, etiquette: p.etiquette, prereglage: p.nom });
     const extension = path.extname(entree) + (s.format === "gzip" ? ".gz" : "");
-    const chemin = env.sorties.reserver(dossier, base, extension, reglagesSortie.conflit);
-    const ecriture = await env.sorties.preparer(chemin);
+    const chemin = await env.sorties.reserver(dossier, base, extension, reglagesSortie.conflit);
+    // l'archive ne dépasse guère la source : sa taille sert d'estimation pour vérifier l'espace libre
+    const ecriture = await env.sorties.preparer(chemin, { tailleEstimee: avant.size });
     ctx.siEchec(ecriture.abandonner);
     const avancer = (octets: number) => ctx.progression((i + octets / Math.max(1, avant.size)) / total);
     const lecture = fs.createReadStream(entree);
@@ -103,6 +94,7 @@ export async function traiter(ctx: ContexteTravail, p: Prereglage, env: Environn
       });
     }
     const final = await ecriture.finaliser();
+    ctx.journal(`${libelle} écrite : ${path.basename(final)}`);
     // « Erreur » veut dire « rien exporté » : si la suite échoue, on retire ce qui a été produit.
     if (reglagesSortie.conflit !== "remplacer") ctx.siEchec(() => fsp.rm(final, { force: true }));
     produits.push({ format: s.format, chemin: final, demande: path.join(dossier, `${base}${extension}`) });
@@ -124,6 +116,7 @@ export async function traiter(ctx: ContexteTravail, p: Prereglage, env: Environn
       resumes.push("copie");
     } else {
       const test = await executer(env.binaire("gzip"), { args: ["-t", produit.chemin], signal });
+      if (test.code !== 0) ctx.journal(`gzip -t : ${test.erreurs.trim() || `code ${test.code}`}`);
       let identique: boolean | null = null;
       if (test.code === 0 && p.verification.empreinte) {
         identique = (await empreinte(fs.createReadStream(produit.chemin).pipe(createGunzip()), signal)) === empreinteSource;
@@ -146,4 +139,4 @@ export async function traiter(ctx: ContexteTravail, p: Prereglage, env: Environn
     sorties = [];
   }
   return { sorties, controles, resume: `${taille(avant.size)} → ${resumes.join(" + ")}` };
-}
+};

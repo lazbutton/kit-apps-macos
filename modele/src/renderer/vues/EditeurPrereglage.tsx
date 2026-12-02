@@ -6,7 +6,7 @@ import { Bouton } from "../composants/Boutons";
 import { Champ, ChampTexte } from "../composants/Champs";
 import { FormulaireSchema } from "../composants/FormulaireSchema";
 import { Banniere, Vide } from "../composants/Vide";
-import { choisirPrereglage, dupliquerPrereglage, usePrereglageActif } from "../etat/app";
+import { dupliquerPrereglage, supprimerPrereglage, usePrereglageActif } from "../etat/app";
 
 /**
  * Éditeur du préréglage actif, construit depuis SCHEMA_PREREGLAGE. Un préréglage intégré est en lecture
@@ -91,9 +91,7 @@ export function EditeurPrereglage() {
             petit
             variante="danger"
             icone="corbeille"
-            onClick={async () => {
-              if (await appeler("prereglages:supprimer", p.id)) choisirPrereglage("");
-            }}
+            onClick={() => void supprimerPrereglage(p)}
           >
             Supprimer le préréglage
           </Bouton>

@@ -12,6 +12,8 @@ interface Commun {
   aide?: string;
   /** La valeur peut valoir null (désactivée) : le formulaire montre un interrupteur. Valeur par défaut : null. */
   optionnel?: boolean;
+  /** Champ optionnel activé par défaut (sa valeur par défaut est alors `defaut`, pas null). */
+  actifParDefaut?: boolean;
   /** Masque le champ selon la valeur de l'objet qui le contient. */
   visibleSi?: (parent: any) => boolean;
 }
@@ -117,7 +119,7 @@ export function valeurParDefaut<S extends Schema>(schema: S): Valeur<S> {
 }
 
 function defautBrut(s: Schema, racine = false): unknown {
-  if (s.optionnel && !racine) return null;
+  if (s.optionnel && !racine && !s.actifParDefaut) return null;
   return defautActif(s);
 }
 

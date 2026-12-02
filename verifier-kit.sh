@@ -1,7 +1,7 @@
 #!/bin/zsh
 # Vérifie le kit de bout en bout après une modification : crée un projet d'essai, l'installe, lance
 # les contrôles (types, tests, design system), le mode développement, la construction, l'outil en
-# ligne de commande et deux captures à regarder.
+# ligne de commande, l'essai d'arrêt brutal et deux captures à regarder.
 #   ~/Desktop/kit/verifier-kit.sh [dossier]      (par défaut : un dossier temporaire)
 set -euo pipefail
 
@@ -21,6 +21,7 @@ KIT_CAPTURE="$dossier/capture-dev.png" npm run -s dev > "$dossier/dev.log" 2>&1 
 npm run -s build
 print -r -- "Le traitement ne modifie jamais la source." > "$dossier/exemple.txt"
 node out/main/cli.js "$dossier/exemple.txt" --donnees "$dossier/.donnees-cli" > /dev/null
+npm run -s arret-brutal -- --sans-build
 npm run -s capture -- "$dossier/capture-demo.png" --sans-build --demo
 npm run -s capture -- "$dossier/capture-catalogue.png" --sans-build --catalogue --taille 1280x1000
 

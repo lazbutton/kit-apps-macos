@@ -88,7 +88,8 @@ export function creerFenetre(options: OptionsFenetre): BrowserWindow {
           const image = await fenetre.webContents.capturePage();
           fs.writeFileSync(capture.sortie, image.toPNG());
           console.log(`Capture : ${capture.sortie} (${image.getSize().width} × ${image.getSize().height})`);
-          app.exit(0);
+          // sortie normale : les services se ferment (processus de traitement arrêtés, file enregistrée)
+          app.quit();
         }, capture.attente);
       }, 700);
     });

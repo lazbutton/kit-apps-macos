@@ -8,6 +8,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import type { CanalEvenement, CanalRequete, Evenements, Requetes } from "@commun/contrat";
+import type { Travail } from "@commun/types";
 import { journal, messageErreur } from "./journal";
 
 type Gestionnaire<K extends CanalRequete> = (
@@ -40,9 +41,28 @@ export function gerer<K extends CanalRequete>(canal: K, fn: Gestionnaire<K>): vo
 }
 
 export function emettre<K extends CanalEvenement>(canal: K, donnee: Evenements[K]): void {
+  if (canal === "travaux:retires" || canal === "lot:termine") envoyerTravaux();
   for (const f of BrowserWindow.getAllWindows()) {
     if (!f.isDestroyed() && !f.webContents.isDestroyed()) f.webContents.send(canal, donnee);
   }
+}
+
+// Mises à jour de travaux regroupées : un seul message toutes les 50 ms, même pour des milliers de fichiers.
+const travauxModifies = new Map<string, Travail>();
+let minuterieTravaux: NodeJS.Timeout | undefined;
+
+function envoyerTravaux(): void {
+  clearTimeout(minuterieTravaux);
+  minuterieTravaux = undefined;
+  if (!travauxModifies.size) return;
+  const lot = [...travauxModifies.values()];
+  travauxModifies.clear();
+  emettre("travaux:maj", lot);
+}
+
+export function emettreTravail(t: Travail): void {
+  travauxModifies.set(t.id, t);
+  minuterieTravaux ??= setTimeout(envoyerTravaux, 50);
 }
 
 // Validation des arguments reçus de l'interface (ne jamais leur faire confiance).

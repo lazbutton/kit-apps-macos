@@ -6,7 +6,7 @@
 import { safeStorage } from "electron";
 import { SECRETS } from "@commun/traitement";
 import type { EtatSecret } from "@commun/types";
-import { ecrireJson, lireJson } from "./reglages";
+import { ecrireJson, lireJson } from "./stockage";
 
 const masquer = (s: string) => (s.length > 12 ? `${s.slice(0, 7)}…${s.slice(-4)}` : "…");
 

@@ -50,6 +50,9 @@ export function installerMenus(options: { dev: boolean }): void {
     {
       label: "Traitement",
       submenu: [
+        { label: "Mettre en pause ou reprendre", accelerator: "CmdOrCtrl+P", click: action("pause") },
+        { label: "Relancer les échecs", accelerator: "CmdOrCtrl+Shift+R", click: action("relancer-echecs") },
+        sep,
         { label: "Tout annuler", accelerator: "CmdOrCtrl+.", click: action("annuler-tout") },
         { label: "Retirer les travaux terminés", accelerator: "CmdOrCtrl+K", click: action("nettoyer") },
       ],
@@ -57,6 +60,11 @@ export function installerMenus(options: { dev: boolean }): void {
     {
       label: "Présentation",
       submenu: [
+        { label: "Tous les travaux", accelerator: "CmdOrCtrl+1", click: action("filtre:tous") },
+        { label: "En cours et en attente", accelerator: "CmdOrCtrl+2", click: action("filtre:actifs") },
+        { label: "À vérifier et erreurs", accelerator: "CmdOrCtrl+3", click: action("filtre:problemes") },
+        { label: "Terminés", accelerator: "CmdOrCtrl+4", click: action("filtre:termines") },
+        sep,
         { label: "Barre latérale", accelerator: "Cmd+Ctrl+S", click: action("barre-laterale") },
         { label: "Inspecteur", accelerator: "CmdOrCtrl+I", click: action("inspecteur") },
         ...(options.dev
@@ -82,6 +90,8 @@ export function installerMenus(options: { dev: boolean }): void {
           },
         },
         { label: "Ouvrir le dossier des données", click: () => void shell.openPath(app.getPath("userData")) },
+        { type: "separator" },
+        { label: "Copier le diagnostic", click: action("diagnostic") },
       ],
     },
   ];

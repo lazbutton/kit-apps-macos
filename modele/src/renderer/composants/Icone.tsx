@@ -60,6 +60,13 @@ const ICONES = {
   ),
   corbeille: i16(<path d="M5.5 4.5H2.5L4 14.5H12L13.5 4.5H10.5M5.5 4.5V1.5H10.5V4.5M5.5 4.5H10.5M6.5 11.5L6 7M9.5 11.5L10 7" />),
   stop: i16(<rect className="plein" x="4.5" y="4.5" width="7" height="7" rx="1" />),
+  pause: i16(
+    <>
+      <rect className="plein" x="4.5" y="3.5" width="2.5" height="9" rx="0.75" />
+      <rect className="plein" x="9" y="3.5" width="2.5" height="9" rx="0.75" />
+    </>,
+  ),
+  lecture: i16(<path className="plein" d="M5 3.6C5 3.2 5.45 2.95 5.8 3.17L12.4 7.57C12.7 7.77 12.7 8.23 12.4 8.43L5.8 12.83C5.45 13.05 5 12.8 5 12.4V3.6Z" />),
   relancer: i20(<path d="M16.25 7.5A6.5 6.5 0 1 0 16.5 11M16.25 3.5v4h-4" />),
   oeil: i16(
     <>

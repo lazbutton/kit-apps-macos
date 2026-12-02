@@ -102,7 +102,7 @@ Fenêtre de 1240 × 780 par défaut (position mémorisée), au moins 820 × 560.
 | Bouton icône | `<BoutonIcone>` / `.icone` | 24 × 24 (`petite` : 20), icône 16 px, `titre` **obligatoire** (bulle et VoiceOver), `active` pour un panneau ouvert. |
 | Raccourci | `kbd` | mono 11 px discret, après le libellé : `⌘O`, `⇧⌘O`, `⌘,`. |
 | Icône | `<Icone nom>` / `.ico` | SVG 16 × 16 au trait de 1 px (jeu d'opencode), `currentColor` ; une icône pleine utilise `.plein`. Liste dans le catalogue. |
-| Segment | `<Segment>` / `.segment` | choix exclusif de 2 à 4 options courtes ; piste `--couche-1`, option active `--fond` cerclée de `--bord-fort`. `petit`, `plein`. |
+| Segment | `<Segment>` / `.segment` | choix exclusif de 2 à 4 options courtes ; piste `--couche-1`, option active `--fond` cerclée de `--bord-fort`. `petit`, `plein` ; `compte` sur une option : nombre mono discret après le libellé (filtres). |
 | Onglets | `<Onglets>` / `.onglets` | en-tête d'un panneau ; onglet actif sur `--couche-1`. |
 | Champ | `<Champ>` / `.champ` | grille libellé 118 px / contrôle (`large` : 170 px, dans un dialogue) ; `bloc` pour un texte long ; `aide` ou `erreur` dessous. |
 | Saisie | `<ChampTexte>` / `.saisie` | 28 px, fond `--fond`, `--elevation-champ` ; focus : contour `--accent-texte` ; `.invalide` : contour rouge ; `.mono` pour un modèle ou un chemin. |
@@ -114,18 +114,19 @@ Fenêtre de 1240 × 780 par défaut (position mémorisée), au moins 820 × 560.
 | Section | `<Section>` / `details.section` | titre 530 + chevron, `compte` mono ou `note` ; ouverture mémorisée. |
 | Groupe de champs | `<GroupeChamps>` / `details.groupe-champs` | encadré `--bord-leger`, titre 12 px, actions à droite (retirer). |
 | Bannière | `<Banniere>` / `.banniere` | information au-dessus d'un formulaire (lecture seule…) ou `.erreur`. |
-| Liste | `.liste li` | 32 px, icône, nom tronqué, `note` mono à droite ; les `actions` remplacent la note au survol ; élément choisi `--couche-1`. |
+| Liste | `.liste li` | 32 px, icône, nom tronqué, `note` mono à droite ; les `actions` remplacent la note au survol ; élément choisi `--couche-1` ; `.alerte` : icône `--alerte` pour un problème en cours (dossier surveillé introuvable), expliqué dans la bulle. |
 | Étiquette | `<Etiquette>` / `.etiquette` | 16 px, 11 px, angles de 2 px, anneau de 0,5 px. Variantes `ok`, `attention`, `erreur`, `info`, `accent`, `mono`. |
 | Pastille | `<PastilleEtat>`, `<PastilleNiveau>` / `.pastille` | icône 16 px d'un état de travail (roue pendant le calcul) ou d'un niveau de contrôle. |
 | Point | `<Point>` / `.point` | 6 px : état d'une surveillance, d'une connexion. |
 | Progression | `<Progression>` / `.progression` | barre de 2 px `--accent-texte` ; `null` = indéterminée (va-et-vient). |
 | Zone de dépôt | `<Depot>` / `.zone-depot`, `.recouvrement-depot` | fichiers et dossiers glissés depuis le Finder ; voile bleu en pointillés pendant le survol ; état vide encadré quand la file est vide. |
-| Ligne de travail | `<LigneTravail>` / `.travail` | pastille, nom, méta mono (taille · étape · résultat ou erreur), étiquette du préréglage, état à droite ; actions au survol ; barre de progression au pied ; menu contextuel natif ; ↑↓ Espace Entrée ⌫. |
-| Rapport | `<Rapport>` / `.rapport-tete`, `.controles`, `.fichiers`, `.infos` | état, résumé mono, actions ; contrôles (pastille, libellé, détail, mesure et attendu en mono) ; fichiers produits ; informations. |
+| Barre de filtres | `.barre-filtres` | 40 px sous l'en-tête quand la file n'est pas vide : `<Segment petit>` avec comptes (Tous, En cours, À vérifier, Terminés ; ⌘1 à ⌘4), actions fantômes à droite (Relancer les échecs, Vider les terminés). Un filtre vide montre un `<Vide>` avec « Tout afficher ». |
+| Ligne de travail | `<LigneTravail>` / `.travail` | pastille, nom, méta mono (taille · étape · résultat ou erreur), étiquette du préréglage, état à droite ; actions au survol ; barre de progression au pied ; menu contextuel natif (dont « Traiter en premier ») ; ↑↓ Espace Entrée ⌫ ⌘↑. Hauteur fixe 52 px + 2 px d'écart : la file est **virtuelle** (`.travaux-liste` de hauteur `--total`, chaque ligne placée par `--y`), seules les lignes visibles existent. |
+| Rapport | `<Rapport>` / `.rapport-tete`, `.controles`, `.fichiers`, `.infos`, `.journal` | état et code d'erreur (étiquette mono), essai, reprise, résumé mono, actions ; contrôles (pastille, libellé, détail, mesure et attendu en mono) ; fichiers produits ; informations ; journal du travail (bloc mono 11 px sur `--fond-profond`, ouvert d'office en cas d'erreur). |
 | État vide | `<Vide>` / `.vide` | icône, titre, phrase qui dit quoi faire, action, note. |
 | Toast | `toast()` / `.toast` | en bas à droite, icône du type (`ok`, `attention`, `erreur`, info) ; erreur 12 s, sinon 4,5 s ; un détail, au plus une action. |
 | Dialogue | `<Dialogue>` / `.voile > .dialogue` | 560 px, sections titrées en 11 px, pied : action secondaire à gauche (`.gauche`), Annuler + un bouton primaire ; Échap ferme. |
-| Barre d'état | `.barre-etat` | une ligne mono 11 px : surveillance à gauche, compteurs à droite. |
+| Barre d'état | `.barre-etat` | une ligne mono 11 px : surveillance à gauche (point jaune et message si le dossier est introuvable, « scrutation » sur un volume réseau) ; « En pause » en `--alerte` ; à droite l'avancement du lot (« Lot : 4/6 · 47 % · reste ~2 min ») ou les compteurs. |
 | Boîte de demande | `.boite` | pour une app qui dialogue avec une IA : zone de texte + pied (mode, modèle, bouton rond ↑), `.suggestions`. |
 | Aperçu | `.cadre` | image ou forme d'onde sur `--fond-profond`, rayon 10 ; `.calcul` atténue et montre la barre. |
 
@@ -138,9 +139,10 @@ Fenêtre de 1240 × 780 par défaut (position mémorisée), au moins 820 × 560.
 | Focus clavier | anneau 2 px `--accent-texte` (`:focus-visible`) ; champ : contour `--accent-texte` |
 | Désactivé, lecture seule | opacité 0,4 à 0,5, sans interaction |
 | Choisi | fond `--couche-1` (liste, ligne), `--fond` cerclé (segment) |
-| Travail | En attente (horloge) → Analyse… / Traitement 42 % / Vérification… (roue, barre) → OK (vert) / Attention (jaune) / Erreur (rouge) / Annulé (gris) |
+| Travail | En attente (horloge) → Analyse… / Traitement 42 % / Vérification… (roue, barre) → OK (vert) / Attention (jaune) / Erreur (rouge) / Annulé (gris) ; Nouvel essai… (jaune, message de l'erreur passagère en discret) ; « repris » dans la méta après une interruption |
+| File en pause | bouton Reprendre (icône lecture) dans l'en-tête, « En pause » jaune dans la barre d'état ; les travaux commencés se terminent |
 | Vide | phrase discrète qui dit quoi faire (« Déposez des fichiers ou des dossiers ») |
-| Erreur | toast `.erreur` avec le message utile (fin de la sortie de l'outil), bannière dans un formulaire, texte rouge dans la ligne |
+| Erreur | toast `.erreur` avec le message utile (fin de la sortie de l'outil), bannière dans un formulaire, texte rouge dans la ligne ; dans le rapport : code stable (`ENOENT`, `ESPACE`, `INACTIVITE`…) et journal |
 
 ## 6. Rédaction
 

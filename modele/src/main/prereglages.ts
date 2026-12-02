@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { identifiantLibre, nomLibre, validerPrereglage, type Prereglage } from "@commun/prereglage";
 import { journal } from "./journal";
-import { ecrireJson } from "./reglages";
+import { ecrireJson } from "./stockage";
 
 const BRUTS = import.meta.glob("../../ressources/prereglages/*.json", { eager: true, import: "default" }) as Record<string, unknown>;
 

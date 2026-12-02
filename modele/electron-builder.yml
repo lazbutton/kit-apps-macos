@@ -30,6 +30,13 @@ mac:
         CFBundleTypeRole: Viewer
         LSHandlerRank: Alternate
         LSItemContentTypes: [public.data, public.folder]
+    # Phrases montrées par macOS quand l'app accède pour la première fois à un emplacement protégé
+    # (un dossier surveillé ou de sortie peut s'y trouver). Sans elles, la demande n'explique rien.
+    NSDesktopFolderUsageDescription: "{{NOM}} lit les fichiers à traiter et écrit les fichiers produits dans les dossiers que vous choisissez sur le Bureau."
+    NSDocumentsFolderUsageDescription: "{{NOM}} lit les fichiers à traiter et écrit les fichiers produits dans les dossiers que vous choisissez dans Documents."
+    NSDownloadsFolderUsageDescription: "{{NOM}} lit les fichiers à traiter et écrit les fichiers produits dans les dossiers que vous choisissez dans Téléchargements."
+    NSRemovableVolumesUsageDescription: "{{NOM}} lit et écrit des fichiers sur les disques externes que vous choisissez."
+    NSNetworkVolumesUsageDescription: "{{NOM}} lit et écrit des fichiers sur les volumes réseau que vous choisissez (dossier surveillé, sorties)."
 dmg:
   artifactName: "${productName}-${version}-${arch}.${ext}"
 electronFuses:

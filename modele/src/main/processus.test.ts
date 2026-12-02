@@ -36,8 +36,28 @@ describe("processus", () => {
     expect(Date.now() - debut).toBeLessThan(3000);
   });
 
-  it("signale un programme introuvable", async () => {
-    await expect(executer("/nulle/part/outil")).rejects.toThrow(/impossible de lancer/);
+  it("l'annulation arrête aussi les sous-processus de l'outil", async () => {
+    let petitEnfant = 0;
+    const controleur = new AbortController();
+    const promesse = executer(node, {
+      args: script(
+        "const c = require('child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); console.log(c.pid); setInterval(() => {}, 1000)",
+      ),
+      signal: controleur.signal,
+      surLigne: (l) => {
+        petitEnfant = Number(l);
+        controleur.abort();
+      },
+    });
+    await expect(promesse).rejects.toMatchObject({ name: "AbortError" });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(petitEnfant).toBeGreaterThan(0);
+    expect(() => process.kill(petitEnfant, 0)).toThrow();
+  });
+
+  it("signale un programme introuvable, avec un code stable", async () => {
+    await expect(executer("/nulle/part/outil")).rejects.toMatchObject({ code: "OUTIL_ABSENT", message: expect.stringMatching(/impossible de lancer/) });
+    await expect(executerOuEchouer(node, { args: script("process.exit(3)") })).rejects.toMatchObject({ code: "OUTIL" });
   });
 
   it("suit une progression « cle=valeur » (ffmpeg -progress)", async () => {

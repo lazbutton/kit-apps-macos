@@ -10,8 +10,11 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
+import { taille } from "@commun/format";
 import type { ReglagesSortie } from "@commun/reglages";
 import type { Refus } from "@commun/types";
+import { ErreurTravail } from "./erreurs";
+import { ecrireJson, lireJson } from "./stockage";
 
 export const extensionDe = (chemin: string): string => path.extname(chemin).slice(1).toLowerCase();
 
@@ -144,25 +147,78 @@ export function dossierDeSortie(entree: string, sortie: ReglagesSortie): string 
 
 // ------------------------------------------------------------------ réservation et écriture atomique
 
-export class ErreurConflit extends Error {
+const existe = (chemin: string) => fs.existsSync(chemin);
+
+export type PolitiqueConflit = ReglagesSortie["conflit"];
+
+export class ErreurConflit extends ErreurTravail {
   constructor(chemin: string) {
-    super(`« ${path.basename(chemin)} » existe déjà (réglage : ne pas traiter le fichier).`);
+    super(`« ${path.basename(chemin)} » existe déjà (réglage : ne pas traiter le fichier).`, "EXISTE");
     this.name = "ErreurConflit";
   }
 }
 
-const existe = (chemin: string) => fs.existsSync(chemin);
+/** Une sortie en cours d'écriture : un temporaire caché, renommé par finaliser(), supprimé par abandonner(). */
+export interface EcritureSortie {
+  temporaire: string;
+  finaliser(): Promise<string>;
+  abandonner(): Promise<void>;
+}
 
 /**
- * Noms de sortie réservés par les travaux en cours (deux travaux parallèles ne prennent jamais le même
- * nom) et chemins produits par l'app (ignorés par la surveillance).
+ * Ce que le traitement utilise pour écrire ses sorties. Implémenté par Sorties (même processus) et par
+ * le processus de traitement isolé (src/main/travailleurs/coeur.ts), qui délègue la réservation au principal.
  */
-export class Sorties {
+export interface SortiesTraitement {
+  /** Réserve un chemin libre pour « dossier/base + extension » selon la politique de conflit. */
+  reserver(dossier: string, base: string, extension: string, politique: PolitiqueConflit): Promise<string>;
+  /** Prépare l'écriture : vérifie l'espace disque (si la taille est estimée) et donne un temporaire caché. */
+  preparer(chemin: string, options?: { tailleEstimee?: number }): Promise<EcritureSortie>;
+}
+
+const MARGE_ESPACE = 50_000_000;
+
+/** Lève une erreur claire s'il manque de la place pour écrire `octets` dans `dossier`. */
+export async function verifierEspace(dossier: string, octets: number): Promise<void> {
+  if (!(octets > 0)) return;
+  let libre: number;
+  try {
+    const s = await fsp.statfs(dossier);
+    libre = s.bavail * s.bsize;
+  } catch {
+    return; // système de fichiers qui ne renseigne pas l'espace libre : on tente quand même
+  }
+  if (libre < octets + MARGE_ESPACE) {
+    throw new ErreurTravail(
+      `Espace insuffisant pour écrire dans « ${path.basename(dossier)} » : ${taille(libre)} libres, ${taille(octets)} nécessaires.`,
+      "ESPACE",
+    );
+  }
+}
+
+/** Chemin temporaire caché d'une sortie, dans le même dossier ; il garde l'extension finale (ffmpeg devine le format). */
+export function cheminTemporaire(chemin: string): string {
+  const extension = path.extname(chemin);
+  return path.join(path.dirname(chemin), `.${path.basename(chemin, extension)}.partiel-${randomBytes(4).toString("hex")}${extension}`);
+}
+
+export const estTemporaire = (chemin: string): boolean => /^\..*\.partiel-[0-9a-f]{8}(\.[^.]+)?$/.test(path.basename(chemin));
+
+/**
+ * Registre des sorties (processus principal) : noms réservés par les travaux en cours (deux travaux
+ * parallèles ne prennent jamais le même nom), chemins produits par l'app (ignorés par la surveillance) et
+ * temporaires en cours d'écriture, notés sur disque pour être supprimés après un arrêt brutal.
+ */
+export class Sorties implements SortiesTraitement {
   private reserves = new Set<string>();
   private produits = new Set<string>();
+  private temporaires = new Set<string>();
+  private minuterie: NodeJS.Timeout | undefined;
 
-  /** Réserve un chemin libre pour « dossier/base + extension » selon la politique de conflit. */
-  reserver(dossier: string, base: string, extension: string, politique: ReglagesSortie["conflit"]): string {
+  /** `fichier` : où noter les temporaires en cours (userData/temporaires.json) ; rien n'est noté sans lui. */
+  constructor(private fichier?: string) {}
+
+  reserverSync(dossier: string, base: string, extension: string, politique: PolitiqueConflit): string {
     const candidat = (i: number) => path.join(dossier, `${base}${i > 1 ? `-${i}` : ""}${extension}`);
     let chemin = candidat(1);
     if (politique === "ignorer" && (existe(chemin) || this.reserves.has(chemin))) throw new ErreurConflit(chemin);
@@ -174,42 +230,93 @@ export class Sorties {
     return chemin;
   }
 
-  liberer(chemin: string): void {
+  async reserver(dossier: string, base: string, extension: string, politique: PolitiqueConflit): Promise<string> {
+    return this.reserverSync(dossier, base, extension, politique);
+  }
+
+  /** Libère une réservation ; `produit: false` quand rien n'a été écrit (le chemin n'est plus une sortie de l'app). */
+  liberer(chemin: string, produit = true): void {
     this.reserves.delete(chemin);
+    if (!produit) this.produits.delete(chemin);
   }
 
   /** Vrai pour un chemin produit par l'app ou un fichier temporaire d'écriture. */
   estProduit(chemin: string): boolean {
-    return this.produits.has(chemin) || /^\..*\.partiel-[0-9a-f]{8}(\.[^.]+)?$/.test(path.basename(chemin));
+    return this.produits.has(chemin) || estTemporaire(chemin);
   }
 
-  /**
-   * Prépare l'écriture d'une sortie : renvoie un chemin temporaire caché dans le même dossier, à
-   * renommer avec finaliser() une fois le fichier complet. abandonner() supprime le temporaire.
-   * Le temporaire garde l'extension finale (ffmpeg devine le format de sortie d'après elle).
-   */
-  async preparer(chemin: string): Promise<{ temporaire: string; finaliser: () => Promise<string>; abandonner: () => Promise<void> }> {
-    await fsp.mkdir(path.dirname(chemin), { recursive: true });
-    const extension = path.extname(chemin);
-    const base = path.basename(chemin, extension);
-    const temporaire = path.join(path.dirname(chemin), `.${base}.partiel-${randomBytes(4).toString("hex")}${extension}`);
+  /** À appeler avant de créer le temporaire : il est noté sur disque tout de suite. */
+  noterTemporaire(chemin: string): void {
+    this.temporaires.add(chemin);
+    this.enregistrer(true);
+  }
+
+  oublierTemporaire(chemin: string): void {
+    if (this.temporaires.delete(chemin)) this.enregistrer();
+  }
+
+  /** Supprime des temporaires (travail arrêté brutalement) et les oublie. */
+  async supprimerTemporaires(chemins: Iterable<string>): Promise<void> {
+    for (const c of [...chemins]) {
+      await fsp.rm(c, { force: true }).catch(() => {});
+      this.temporaires.delete(c);
+    }
+    this.enregistrer();
+  }
+
+  /** Au démarrage, avant tout travail : supprime les temporaires laissés par un arrêt brutal. Renvoie leur nombre. */
+  nettoyerOrphelins(): number {
+    if (!this.fichier) return 0;
+    const brut = lireJson(this.fichier);
+    const chemins = Array.isArray(brut) ? brut.filter((c): c is string => typeof c === "string" && estTemporaire(c)) : [];
+    let n = 0;
+    for (const c of chemins) {
+      try {
+        if (existe(c)) {
+          fs.rmSync(c, { force: true });
+          n++;
+        }
+      } catch {
+        // volume absent : le fichier sera ignoré (caché, nom de temporaire)
+      }
+    }
+    this.temporaires.clear();
+    if (chemins.length) this.enregistrer(true);
+    return n;
+  }
+
+  /** Écrit le registre des temporaires : tout de suite avec `immediat`, sinon au plus une fois par seconde. */
+  enregistrer(immediat = false): void {
+    const f = this.fichier;
+    if (!f) return;
+    if (!immediat) {
+      this.minuterie ??= setTimeout(() => this.enregistrer(true), 1000);
+      return;
+    }
+    clearTimeout(this.minuterie);
+    this.minuterie = undefined;
+    ecrireJson(f, [...this.temporaires]);
+  }
+
+  async preparer(chemin: string, options: { tailleEstimee?: number } = {}): Promise<EcritureSortie> {
+    const dossier = path.dirname(chemin);
+    await fsp.mkdir(dossier, { recursive: true });
+    if (options.tailleEstimee) await verifierEspace(dossier, options.tailleEstimee);
+    const temporaire = cheminTemporaire(chemin);
+    this.noterTemporaire(temporaire);
     return {
       temporaire,
       finaliser: async () => {
         await fsp.rename(temporaire, chemin);
+        this.oublierTemporaire(temporaire);
         this.liberer(chemin);
         return chemin;
       },
       abandonner: async () => {
         await fsp.rm(temporaire, { force: true });
-        this.liberer(chemin);
-        this.produits.delete(chemin);
+        this.oublierTemporaire(temporaire);
+        this.liberer(chemin, false);
       },
     };
   }
-}
-
-/** Vrai si le chemin est (ou est dans) un sous-dossier de sortie nommé « nom ». */
-export function dansSousDossier(chemin: string, nom: string): boolean {
-  return chemin.split(path.sep).includes(nettoyerNom(nom));
 }

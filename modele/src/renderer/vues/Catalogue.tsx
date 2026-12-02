@@ -88,6 +88,15 @@ function travailFactice(etat: EtatTravail, i: number): Travail {
           ]
         : [],
     erreur: etat === "erreur" ? "Format de sortie non conforme : rien n'a été exporté." : null,
+    codeErreur: etat === "erreur" ? "CONTROLE" : null,
+    journal: fini
+      ? ["10:42:03  analyse : Mesure", "10:42:05  traitement : Rendu WAV 1/2", "10:42:31  vérification", "10:42:33  terminé en 30 s"]
+      : [],
+    tentative: 1,
+    reprise: false,
+    ordre: i,
+    lot: null,
+    disponibleLe: null,
     ajouteLe: maintenant - 600_000,
     debuteLe: etat === "attente" ? null : maintenant - 300_000,
     finiLe: fini ? maintenant - 120_000 + i * 1000 : null,
@@ -95,6 +104,16 @@ function travailFactice(etat: EtatTravail, i: number): Travail {
 }
 
 const ETATS: EtatTravail[] = ["attente", "analyse", "traitement", "verification", "ok", "attention", "erreur", "annule"];
+
+/** Erreur passagère (volume réseau) : le travail attend sa nouvelle tentative. */
+const NOUVEL_ESSAI: Travail = {
+  ...travailFactice("attente", 8),
+  id: "demo-nouvel-essai",
+  erreur: "La connexion au volume réseau a été coupée.",
+  codeErreur: "ECONNRESET",
+  tentative: 2,
+  disponibleLe: maintenant + 4000,
+};
 
 export function Catalogue() {
   const [segment, setSegment] = useState<"un" | "deux" | "trois">("un");
@@ -159,6 +178,17 @@ export function Catalogue() {
               { valeur: "un", libelle: "Un" },
               { valeur: "deux", libelle: "Deux" },
               { valeur: "trois", libelle: "Trois" },
+            ]}
+          />
+          <Segment
+            etiquette="Filtre avec comptes"
+            petit
+            valeur={segment}
+            onChange={setSegment}
+            options={[
+              { valeur: "un", libelle: "Tous", compte: 128 },
+              { valeur: "deux", libelle: "En cours", compte: 12 },
+              { valeur: "trois", libelle: "À vérifier", compte: 3 },
             ]}
           />
           <Onglets
@@ -253,12 +283,13 @@ export function Catalogue() {
       </section>
 
       <section>
-        <h2>File de travaux (un travail par état)</h2>
+        <h2>File de travaux (un travail par état, puis une erreur passagère en attente d'un nouvel essai)</h2>
         <div className="encart">
           <ul className="travaux" role="listbox" aria-label="Exemple de file">
             {ETATS.map((e, i) => (
               <LigneTravail key={e} travail={travailFactice(e, i)} choisi={choisi === `demo-${e}`} onChoisir={setChoisi} />
             ))}
+            <LigneTravail travail={NOUVEL_ESSAI} choisi={choisi === NOUVEL_ESSAI.id} onChoisir={setChoisi} />
           </ul>
         </div>
       </section>

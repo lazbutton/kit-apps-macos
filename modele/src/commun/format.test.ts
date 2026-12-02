@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cheminCourt, dureeCalcul, dureeMedia, mesure, nombre, pluriel, pourcentage, signe, taille } from "./format";
+import { cheminCourt, dureeCalcul, dureeEstimee, dureeMedia, mesure, nombre, pluriel, pourcentage, signe, taille } from "./format";
 
 const ns = (t: string) => t.replace(/[\u00a0\u202f]/g, " ");
 
@@ -22,6 +22,11 @@ describe("format", () => {
     expect(ns(dureeCalcul(850))).toBe("850 ms");
     expect(ns(dureeCalcul(2400))).toBe("2,4 s");
     expect(ns(dureeCalcul(65_000))).toBe("1 min 05 s");
+    expect(ns(dureeEstimee(5300))).toBe("10 s");
+    expect(ns(dureeEstimee(800))).toBe("5 s");
+    expect(ns(dureeEstimee(58_000))).toBe("1 min");
+    expect(ns(dureeEstimee(130_000))).toBe("3 min");
+    expect(ns(dureeEstimee(3_900_000))).toBe("1 h 05");
   });
 
   it("pluriels et chemins", () => {

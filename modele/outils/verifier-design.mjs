@@ -33,7 +33,8 @@ function fichiers(dossier, motif) {
 const fichierJetons = path.join(dossierStyles, "jetons.css");
 const jetons = lire(fichierJetons);
 const definis = new Set([...jetons.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
-const PROPRIETES_LOCALES = new Set(["--p"]);
+// propriétés posées par les composants via style (seul style en ligne permis) : DESIGN.md § 4
+const PROPRIETES_LOCALES = new Set(["--p", "--y", "--total"]);
 const classesCss = new Set();
 
 for (const f of fichiers(dossierStyles, /\.css$/).filter((x) => x !== fichierJetons)) {

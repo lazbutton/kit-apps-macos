@@ -7,6 +7,7 @@
  */
 import { spawn } from "node:child_process";
 import type { Readable } from "node:stream";
+import { ErreurTravail } from "./erreurs";
 
 export interface OptionsExecution {
   args?: readonly string[];
@@ -34,13 +35,40 @@ export interface ResultatExecution {
   dureeMs: number;
 }
 
-export class ErreurExecution extends Error {
+/**
+ * Échec d'un outil externe, avec un code stable : OUTIL (code de sortie non nul), DELAI_OUTIL,
+ * OUTIL_ABSENT, LANCEMENT, LECTURE (entrée illisible), ECRITURE (sortie impossible à écrire).
+ */
+export class ErreurExecution extends ErreurTravail {
   constructor(
     message: string,
+    code: string,
     readonly resultat?: ResultatExecution,
   ) {
-    super(message);
+    super(message, code);
     this.name = "ErreurExecution";
+  }
+}
+
+type Observateur = (evenement: "lance" | "fini" | "activite", pid: number) => void;
+const observateurs = new Set<Observateur>();
+
+/**
+ * Suit les outils lancés par executer() : le processus de traitement les signale au principal, qui peut
+ * ainsi les arrêter si ce processus s'arrête brutalement.
+ */
+export function observerProcessus(fn: Observateur): () => void {
+  observateurs.add(fn);
+  return () => observateurs.delete(fn);
+}
+
+/** Envoie un signal à un groupe de processus (l'outil et ses sous-processus). Faux si le groupe n'existe plus. */
+export function tuerGroupe(pid: number, sig: NodeJS.Signals = "SIGKILL"): boolean {
+  try {
+    process.kill(-pid, sig);
+    return true;
+  } catch {
+    return false;
   }
 }
 
@@ -90,18 +118,25 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
     let minuterieKill: NodeJS.Timeout | undefined;
     let minuterieDelai: NodeJS.Timeout | undefined;
 
+    // Groupe de processus à part (detached) : l'arrêt touche aussi les sous-processus de l'outil.
     const enfant = spawn(commande, [...args], {
       cwd: options.cwd,
       env: options.env ?? process.env,
       shell: false,
+      detached: true,
       stdio: [entree === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     });
+    const pid = enfant.pid;
+    if (pid) for (const fn of observateurs) fn("lance", pid);
 
+    const signaler = (sig: NodeJS.Signals) => {
+      if (!pid || !tuerGroupe(pid, sig)) enfant.kill(sig);
+    };
     const arreter = (raison: "annulation" | "delai") => {
       if (fini || raisonArret) return;
       raisonArret = raison;
-      enfant.kill("SIGTERM");
-      minuterieKill = setTimeout(() => enfant.kill("SIGKILL"), 2000);
+      signaler("SIGTERM");
+      minuterieKill = setTimeout(() => signaler("SIGKILL"), 2000);
     };
     const surAbandon = () => arreter("annulation");
     signal?.addEventListener("abort", surAbandon, { once: true });
@@ -113,11 +148,20 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
       clearTimeout(minuterieKill);
       clearTimeout(minuterieDelai);
       signal?.removeEventListener("abort", surAbandon);
+      if (pid) for (const obs of observateurs) obs("fini", pid);
       fn();
     };
 
     const lignesSortie = decoupeur((l) => surLigne?.(l, "sortie"));
     const lignesErreurs = decoupeur((l) => surLigne?.(l, "erreur"));
+    // signe de vie (au plus une fois par seconde) : un outil qui écrit n'est pas bloqué
+    let derniereActivite = 0;
+    const actif = () => {
+      const maintenant = Date.now();
+      if (!pid || maintenant - derniereActivite < 1000) return;
+      derniereActivite = maintenant;
+      for (const fn of observateurs) fn("activite", pid);
+    };
 
     // Avec versFlux, on attend aussi que le flux de destination ait tout écrit.
     const finFlux = new Promise<void>((ok, echec) => {
@@ -130,16 +174,19 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
     });
 
     if (versFlux) {
+      enfant.stdout!.on("data", actif);
       enfant.stdout!.pipe(versFlux);
     } else {
       enfant.stdout!.setEncoding("utf8");
       enfant.stdout!.on("data", (morceau: string) => {
+        actif();
         sortie = (sortie + morceau).slice(-limite);
         if (surLigne) lignesSortie.ajouter(morceau);
       });
     }
     enfant.stderr!.setEncoding("utf8");
     enfant.stderr!.on("data", (morceau: string) => {
+      actif();
       erreurs = (erreurs + morceau).slice(-limite);
       if (surLigne) lignesErreurs.ajouter(morceau);
     });
@@ -152,14 +199,15 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
       else {
         entree.on("error", (e) => {
           arreter("annulation");
-          terminer(() => rejeter(new ErreurExecution(`lecture de l'entrée impossible : ${e.message}`)));
+          terminer(() => rejeter(new ErreurExecution(`lecture de l'entrée impossible : ${e.message}`, "LECTURE")));
         });
         entree.pipe(enfant.stdin);
       }
     }
 
     enfant.on("error", (e) => {
-      terminer(() => rejeter(new ErreurExecution(`impossible de lancer ${commande} : ${e.message}`)));
+      const absent = (e as NodeJS.ErrnoException).code === "ENOENT";
+      terminer(() => rejeter(new ErreurExecution(`impossible de lancer ${commande} : ${e.message}`, absent ? "OUTIL_ABSENT" : "LANCEMENT")));
     });
 
     enfant.on("close", (code, sig) => {
@@ -169,8 +217,8 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
       const conclure = (erreurFlux?: unknown) =>
         terminer(() => {
           if (raisonArret === "annulation") rejeter(erreurAnnulation());
-          else if (raisonArret === "delai") rejeter(new ErreurExecution(`${commande} : délai dépassé (${delaiMs} ms)`, resultat));
-          else if (erreurFlux) rejeter(new ErreurExecution(`écriture impossible : ${String((erreurFlux as Error).message ?? erreurFlux)}`, resultat));
+          else if (raisonArret === "delai") rejeter(new ErreurExecution(`${commande} : délai dépassé (${delaiMs} ms)`, "DELAI_OUTIL", resultat));
+          else if (erreurFlux) rejeter(new ErreurExecution(`écriture impossible : ${String((erreurFlux as Error).message ?? erreurFlux)}`, "ECRITURE", resultat));
           else resoudre(resultat);
         });
       if (raisonArret) conclure();
@@ -191,7 +239,7 @@ export async function executerOuEchouer(commande: string, options: OptionsExecut
   if (res.code !== 0) {
     const nom = commande.split("/").pop();
     const detail = resumeErreur(res);
-    throw new ErreurExecution(`${nom} a échoué (code ${res.code ?? res.signal})${detail ? ` :\n${detail}` : ""}`, res);
+    throw new ErreurExecution(`${nom} a échoué (code ${res.code ?? res.signal})${detail ? ` :\n${detail}` : ""}`, "OUTIL", res);
   }
   return res;
 }

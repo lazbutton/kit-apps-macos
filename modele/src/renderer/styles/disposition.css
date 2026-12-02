@@ -104,11 +104,19 @@
   align-items: center;
   gap: var(--e-3);
   min-width: 0;
+}
+/* un long message (dossier introuvable…) se termine par « … » ; il est entier dans la bulle */
+.barre-etat .gauche > span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .barre-etat .erreur {
   color: var(--danger);
+}
+.barre-etat .alerte {
+  color: var(--alerte);
 }
 
 /* ------------------------------------------------------------ inspecteur */

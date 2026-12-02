@@ -7,7 +7,20 @@ import { texteBilan } from "@commun/rapport";
 import { appeler, useEvenement } from "./api";
 import { cx } from "./composants/cx";
 import { Toasts } from "./composants/Toasts";
-import { ajouterFichiers, brancher, charger, choisirEtAjouter, dupliquerPrereglage, ui, vue } from "./etat/app";
+import {
+  ajouterFichiers,
+  basculerPause,
+  brancher,
+  charger,
+  choisirEtAjouter,
+  choisirFiltre,
+  copierDiagnostic,
+  dupliquerPrereglage,
+  relancerEchecs,
+  ui,
+  vue,
+  type Filtre,
+} from "./etat/app";
 import { useMagasin } from "./etat/magasin";
 import { toast } from "./etat/toasts";
 import { BarreLaterale } from "./vues/BarreLaterale";
@@ -36,6 +49,11 @@ export function App() {
   });
 
   useEvenement("menu", (action) => {
+    if (action.startsWith("filtre:")) {
+      vue.ecrire("travaux");
+      choisirFiltre(action.slice(7) as Filtre);
+      return;
+    }
     switch (action) {
       case "reglages":
         setDialogue("reglages");
@@ -49,6 +67,12 @@ export function App() {
       case "nouveau-prereglage":
         void dupliquerPrereglage();
         break;
+      case "pause":
+        void basculerPause();
+        break;
+      case "relancer-echecs":
+        void relancerEchecs();
+        break;
       case "annuler-tout":
         void appeler("travaux:annulerTout");
         break;
@@ -60,6 +84,9 @@ export function App() {
         break;
       case "inspecteur":
         ui.ecrire((u) => ({ ...u, inspecteur: !u.inspecteur }));
+        break;
+      case "diagnostic":
+        void copierDiagnostic();
         break;
       case "catalogue":
         vue.ecrire((v) => (v === "catalogue" ? "travaux" : "catalogue"));

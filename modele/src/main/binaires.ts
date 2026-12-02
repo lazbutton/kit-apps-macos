@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { BINAIRES, type NomBinaire } from "@commun/traitement";
 import type { DeclarationBinaire, EtatBinaire } from "@commun/types";
+import { ErreurTravail } from "./erreurs";
 
 const DOSSIERS_SYSTEME = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 
@@ -76,7 +77,7 @@ export function resoudreBinaire(nom: string, personnalise = "", declarations: Re
 /** Chemin d'un outil, ou erreur explicite s'il est introuvable. */
 export function cheminBinaire(nom: NomBinaire, personnalises: Partial<Record<string, string>>): string {
   const etat = resoudreBinaire(nom, personnalises[nom] ?? "");
-  if (!etat.chemin) throw new Error(etat.erreur);
+  if (!etat.chemin) throw new ErreurTravail(etat.erreur ?? `${nom} introuvable.`, "OUTIL_ABSENT");
   return etat.chemin;
 }
 

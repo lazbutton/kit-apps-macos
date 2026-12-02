@@ -25,8 +25,10 @@ export const SYMBOLES_NIVEAUX: Record<Niveau, string> = { ok: "✓", info: "i", 
 export function texteRapport(t: Travail): string {
   const lignes = [`${t.nom} — ${LIBELLES_ETATS[t.etat]}`, `Préréglage : ${t.prereglageNom}`, `Source : ${t.entree}`];
   if (t.debuteLe && t.finiLe) lignes.push(`Traité le ${dateHeure(t.finiLe)} en ${dureeCalcul(t.finiLe - t.debuteLe)}`);
+  if (t.tentative > 1) lignes.push(`Essais : ${t.tentative}`);
+  if (t.reprise) lignes.push("Repris après une interruption (arrêt de l'app).");
   if (t.resume) lignes.push(`Résultat : ${t.resume}`);
-  if (t.erreur) lignes.push(`Erreur : ${t.erreur}`);
+  if (t.erreur) lignes.push(`Erreur${t.codeErreur ? ` [${t.codeErreur}]` : ""} : ${t.erreur}`);
   if (t.infos.length) {
     lignes.push("", "Informations");
     for (const i of t.infos) lignes.push(`  ${i.libelle} : ${i.valeur}`);
@@ -41,6 +43,10 @@ export function texteRapport(t: Travail): string {
   if (t.sorties.length) {
     lignes.push("", "Fichiers produits");
     for (const s of t.sorties) lignes.push(`  ${s}`);
+  }
+  if (t.journal.length) {
+    lignes.push("", "Journal");
+    for (const l of t.journal) lignes.push(`  ${l}`);
   }
   return lignes.join("\n");
 }

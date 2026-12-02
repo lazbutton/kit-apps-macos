@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { developper, dossierDeSortie, ErreurConflit, nettoyerNom, nomDeSortie, Sorties } from "./fichiers";
+import { developper, dossierDeSortie, ErreurConflit, nettoyerNom, nomDeSortie, Sorties, verifierEspace } from "./fichiers";
 
 const racine = fs.mkdtempSync(path.join(os.tmpdir(), "kit-fichiers-"));
 afterAll(() => fs.rmSync(racine, { recursive: true, force: true }));
@@ -53,22 +53,22 @@ describe("sorties", () => {
     expect(dossierDeSortie("/a/b.wav", { ...base, emplacement: "dossier" })).toBe("/fixe");
   });
 
-  it("n'écrase jamais en silence : suffixe -2, -3, y compris entre travaux parallèles", () => {
+  it("n'écrase jamais en silence : suffixe -2, -3, y compris entre travaux parallèles", async () => {
     const s = new Sorties();
     const dossier = path.join(racine, "conflits");
     creer("conflits/f_R.wav");
-    const un = s.reserver(dossier, "f_R", ".wav", "suffixe");
-    const deux = s.reserver(dossier, "f_R", ".wav", "suffixe");
+    const un = await s.reserver(dossier, "f_R", ".wav", "suffixe");
+    const deux = await s.reserver(dossier, "f_R", ".wav", "suffixe");
     expect(path.basename(un)).toBe("f_R-2.wav");
     expect(path.basename(deux)).toBe("f_R-3.wav");
-    expect(() => s.reserver(dossier, "f_R", ".wav", "ignorer")).toThrow(ErreurConflit);
-    expect(path.basename(s.reserver(dossier, "f_R", ".wav", "remplacer"))).toBe("f_R.wav");
+    await expect(s.reserver(dossier, "f_R", ".wav", "ignorer")).rejects.toBeInstanceOf(ErreurConflit);
+    expect(path.basename(await s.reserver(dossier, "f_R", ".wav", "remplacer"))).toBe("f_R.wav");
   });
 
   it("écrit dans un temporaire caché puis renomme ; abandonner() ne laisse rien", async () => {
     const s = new Sorties();
     const dossier = path.join(racine, "atomique");
-    const chemin = s.reserver(dossier, "sortie", ".txt", "suffixe");
+    const chemin = await s.reserver(dossier, "sortie", ".txt", "suffixe");
     const e = await s.preparer(chemin);
     expect(path.basename(e.temporaire)).toMatch(/^\.sortie\.partiel-[0-9a-f]{8}\.txt$/);
     expect(s.estProduit(e.temporaire)).toBe(true);
@@ -77,9 +77,25 @@ describe("sorties", () => {
     expect(fs.readFileSync(chemin, "utf8")).toBe("ok");
     expect(s.estProduit(chemin)).toBe(true);
 
-    const autre = await s.preparer(s.reserver(dossier, "autre", ".txt", "suffixe"));
+    const autre = await s.preparer(await s.reserver(dossier, "autre", ".txt", "suffixe"));
     fs.writeFileSync(autre.temporaire, "x");
     await autre.abandonner();
     expect(fs.readdirSync(dossier)).toEqual(["sortie.txt"]);
+  });
+
+  it("note les temporaires sur disque et les supprime au lancement suivant (arrêt brutal)", async () => {
+    const registre = path.join(racine, "temporaires.json");
+    const s = new Sorties(registre);
+    const dossier = path.join(racine, "orphelins");
+    const e = await s.preparer(await s.reserver(dossier, "x", ".wav", "suffixe"));
+    fs.writeFileSync(e.temporaire, "partiel"); // l'app « plante » ici : le registre est déjà sur disque
+    expect(new Sorties(registre).nettoyerOrphelins()).toBe(1);
+    expect(fs.existsSync(e.temporaire)).toBe(false);
+    expect(new Sorties(registre).nettoyerOrphelins()).toBe(0);
+  });
+
+  it("refuse d'écrire quand l'espace manque", async () => {
+    await expect(verifierEspace(racine, 1e15)).rejects.toMatchObject({ code: "ESPACE" });
+    await expect(verifierEspace(racine, 1000)).resolves.toBeUndefined();
   });
 });

@@ -20,7 +20,7 @@ describe("réglages", () => {
   it("refuse une valeur invalide avec un message en français", () => {
     const m = new MagasinReglages(path.join(dossier, "b.json"));
     expect(() => m.ecrire({ sortie: { modele: "sans jeton" } })).toThrow(/doit contenir \{nom\}/);
-    expect(() => m.ecrire({ traitement: { simultanes: 9 } })).toThrow(/entre 1 et 4/);
+    expect(() => m.ecrire({ traitement: { simultanes: 99 } })).toThrow(/entre 1 et 8/);
   });
 
   it("répare un fichier abîmé avec les valeurs par défaut", () => {

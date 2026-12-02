@@ -16,6 +16,7 @@ import type {
   BilanLot,
   ElementMenu,
   EtatBinaire,
+  EtatFile,
   EtatSecret,
   EtatSurveillance,
   InfosApp,
@@ -28,6 +29,8 @@ export interface Requetes {
   "app:infos": () => { infos: InfosApp };
   /** L'interface est prête à recevoir les fichiers ouverts depuis le Finder ou le Dock. */
   "app:pret": () => void;
+  /** Texte de diagnostic (versions, réglages sans secret, outils, file, fin du journal) pour un signalement. */
+  "app:diagnostic": () => { texte: string };
 
   "reglages:lire": () => { reglages: Reglages; secrets: Record<string, EtatSecret> };
   "reglages:ecrire": (maj: Partiel<Reglages>) => { reglages: Reglages };
@@ -40,19 +43,25 @@ export interface Requetes {
   "prereglages:dupliquer": (id: string) => { prereglage: Prereglage };
   "prereglages:supprimer": (id: string) => void;
 
-  "travaux:lister": () => { travaux: Travail[] };
+  "travaux:lister": () => { travaux: Travail[]; etat: EtatFile };
   /** Fichiers ou dossiers (parcourus) à traiter avec un préréglage. */
   "travaux:ajouter": (chemins: string[], prereglageId: string) => { ajoutes: string[]; refus: Refus[] };
   "travaux:annuler": (id: string) => void;
   "travaux:annulerTout": () => void;
-  /** Relance un travail, éventuellement avec un autre préréglage ; renvoie l'id du nouveau travail. */
-  "travaux:relancer": (id: string, prereglageId?: string) => { id: string };
+  /** Relance un travail terminé à sa place, éventuellement avec un autre préréglage. */
+  "travaux:relancer": (id: string, prereglageId?: string) => void;
+  /** Relance tous les travaux en erreur. */
+  "travaux:relancerEchecs": () => { nombre: number };
+  /** Fait passer des travaux en attente avant les autres. */
+  "travaux:prioriser": (ids: string[]) => void;
   "travaux:retirer": (ids: string[]) => void;
   /** Retire de la liste les travaux terminés. */
   "travaux:nettoyer": () => void;
+  /** Pause : aucun travail ne démarre (ceux en cours vont au bout). */
+  "file:pause": (pause: boolean) => { etat: EtatFile };
 
   "surveillance:etat": () => { etat: EtatSurveillance };
-  "surveillance:demarrer": (dossier: string, prereglageId: string) => { etat: EtatSurveillance };
+  "surveillance:demarrer": (dossier: string, prereglageId: string, options: { existants: "traiter" | "ignorer" }) => { etat: EtatSurveillance };
   "surveillance:arreter": () => { etat: EtatSurveillance };
 
   "dialogue:choisir": (options: { nature: "fichiers" | "dossier" | "fichier"; titre?: string }) => { chemins: string[] };
@@ -66,7 +75,9 @@ export interface Requetes {
 
 /** Événements : principal → interface. */
 export interface Evenements {
-  "travaux:maj": Travail;
+  /** Travaux modifiés, regroupés (au plus une vingtaine d'envois par seconde). */
+  "travaux:maj": Travail[];
+  "file:etat": EtatFile;
   "travaux:retires": string[];
   "lot:termine": BilanLot;
   "surveillance:etat": EtatSurveillance;
@@ -95,6 +106,7 @@ export interface Api {
 export const REQUETES = {
   "app:infos": true,
   "app:pret": true,
+  "app:diagnostic": true,
   "reglages:lire": true,
   "reglages:ecrire": true,
   "secret:enregistrer": true,
@@ -109,8 +121,11 @@ export const REQUETES = {
   "travaux:annuler": true,
   "travaux:annulerTout": true,
   "travaux:relancer": true,
+  "travaux:relancerEchecs": true,
+  "travaux:prioriser": true,
   "travaux:retirer": true,
   "travaux:nettoyer": true,
+  "file:pause": true,
   "surveillance:etat": true,
   "surveillance:demarrer": true,
   "surveillance:arreter": true,
@@ -125,6 +140,7 @@ export const REQUETES = {
 
 export const EVENEMENTS = {
   "travaux:maj": true,
+  "file:etat": true,
   "travaux:retires": true,
   "lot:termine": true,
   "surveillance:etat": true,

@@ -2,8 +2,9 @@ import { useState } from "react";
 import { cheminCourt } from "@commun/format";
 import { appeler } from "../api";
 import { Bouton } from "../composants/Boutons";
-import { Champ, ChampChemin, ChampChoix } from "../composants/Champs";
+import { Champ, ChampChemin, ChampChoix, Interrupteur } from "../composants/Champs";
 import { Dialogue } from "../composants/Dialogue";
+import { Banniere } from "../composants/Vide";
 import { infos, prereglageActifId, prereglages, surveillance } from "../etat/app";
 import { useMagasin } from "../etat/magasin";
 import { toast } from "../etat/toasts";
@@ -15,11 +16,16 @@ export function DialogueSurveillance({ onFermer }: { onFermer: () => void }) {
   const i = useMagasin(infos);
   const [dossier, setDossier] = useState(s.dossier ?? "");
   const [prereglageId, setPrereglageId] = useState(s.prereglageId ?? prereglageActifId());
+  const [existants, setExistants] = useState(false);
+  const memeDossier = s.active && s.dossier === dossier;
 
   const demarrer = async () => {
-    const r = await appeler("surveillance:demarrer", dossier, prereglageId);
+    // Même dossier : on change seulement le préréglage (rien n'est retraité).
+    const r = await appeler("surveillance:demarrer", dossier, prereglageId, { existants: existants && !memeDossier ? "traiter" : "ignorer" });
     if (!r) return;
-    toast(`Surveillance de « ${dossier.split("/").pop()} » démarrée.`, "ok");
+    toast(`Surveillance de « ${dossier.split("/").pop()} » ${s.active ? "mise à jour" : "démarrée"}.`, "ok", {
+      detail: r.etat.mode === "scrutation" ? "Volume réseau : le dossier est scruté toutes les 2 s." : undefined,
+    });
     onFermer();
   };
   const arreter = async () => {
@@ -44,19 +50,32 @@ export function DialogueSurveillance({ onFermer }: { onFermer: () => void }) {
         </>
       }
     >
+      {s.active && s.erreur && <Banniere icone="attention" erreur texte={s.erreur} />}
       <section>
         <p className="aide">
-          Chaque fichier qui arrive dans ce dossier est traité dès que sa copie est terminée, une seule fois. Les fichiers produits par
-          l'app sont ignorés. La surveillance reprend au prochain lancement.
+          Chaque fichier qui arrive dans ce dossier (et ses sous-dossiers) est traité dès que sa copie est terminée, une seule fois. Les
+          fichiers produits par l'app sont ignorés. Si le volume est déconnecté, la surveillance reprend à son retour ; elle reprend aussi
+          au prochain lancement, avec les fichiers arrivés entre-temps.
         </p>
       </section>
       <section>
-        <Champ libelle="Dossier" large aide={s.active && s.dossier && i ? `Surveillé : ${cheminCourt(s.dossier, i.dossierPerso)} · ${s.traites} fichier(s) confié(s)` : undefined}>
+        <Champ
+          libelle="Dossier"
+          large
+          aide={s.active && s.dossier && i ? `Surveillé : ${cheminCourt(s.dossier, i.dossierPerso)} · ${s.traites} fichier(s) confié(s)${s.mode === "scrutation" ? " · scrutation (volume réseau)" : ""}` : undefined}
+        >
           <ChampChemin nature="dossier" valeur={dossier} onChange={setDossier} placeholder="Choisissez un dossier" />
         </Champ>
         <Champ libelle="Préréglage" large>
           <ChampChoix etiquette="Préréglage" options={liste.map((p) => ({ valeur: p.id, libelle: p.nom }))} valeur={prereglageId} onChange={setPrereglageId} />
         </Champ>
+        {!memeDossier && (
+          <Champ libelle="Fichiers déjà présents" large aide={existants ? "Ils seront traités dès le démarrage." : "Seuls les fichiers qui arriveront seront traités."}>
+            <div className="controle">
+              <Interrupteur valeur={existants} onChange={setExistants} etiquette="Traiter les fichiers déjà présents" />
+            </div>
+          </Champ>
+        )}
       </section>
     </Dialogue>
   );

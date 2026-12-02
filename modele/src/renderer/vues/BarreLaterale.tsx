@@ -5,7 +5,7 @@ import { Bouton, BoutonIcone } from "../composants/Boutons";
 import { cx } from "../composants/cx";
 import { Icone } from "../composants/Icone";
 import { ouvrirMenu, SEPARATEUR } from "../composants/menu";
-import { choisirPrereglage, dupliquerPrereglage, infos, prereglages, surveillance, ui, usePrereglageActif } from "../etat/app";
+import { choisirPrereglage, dupliquerPrereglage, infos, prereglages, supprimerPrereglage, surveillance, ui, usePrereglageActif } from "../etat/app";
 import { useMagasin } from "../etat/magasin";
 
 /** Barre latérale : préréglages (le mode actif), dossier surveillé, réglages. */
@@ -28,7 +28,7 @@ export function BarreLaterale(props: { onReglages: () => void; onSurveiller: () 
     if (choix === "dupliquer") await dupliquerPrereglage(p.id);
     if (choix === "modifier") ui.ecrire((u) => ({ ...u, inspecteur: true, onglet: "prereglage" }));
     if (choix === "surveiller") props.onSurveiller();
-    if (choix === "supprimer" && (await appeler("prereglages:supprimer", p.id))) choisirPrereglage("");
+    if (choix === "supprimer") await supprimerPrereglage(p);
   };
 
   return (
@@ -72,8 +72,12 @@ export function BarreLaterale(props: { onReglages: () => void; onSurveiller: () 
           </div>
           {s.active && s.dossier ? (
             <ul className="liste">
-              <li title={i ? cheminCourt(s.dossier, i.dossierPerso) : s.dossier} onClick={props.onSurveiller}>
-                <Icone nom="surveillance" />
+              <li
+                className={cx(s.erreur && "alerte")}
+                title={s.erreur ?? (i ? cheminCourt(s.dossier, i.dossierPerso) : s.dossier)}
+                onClick={props.onSurveiller}
+              >
+                <Icone nom={s.erreur ? "attention" : "surveillance"} />
                 <span className="nom">{nomDeFichier(s.dossier)}</span>
                 <span className="actions">
                   <BoutonIcone

@@ -4,6 +4,8 @@ export interface OptionSegment<V extends string | number> {
   valeur: V;
   libelle: string;
   titre?: string;
+  /** Nombre affiché après le libellé (mono, discret). */
+  compte?: number;
 }
 
 /** Choix exclusif de 2 à 4 options courtes. */
@@ -30,6 +32,7 @@ export function Segment<V extends string | number>(props: {
           onClick={() => props.onChange(o.valeur)}
         >
           {o.libelle}
+          {o.compte !== undefined && <span className="compte">{o.compte}</span>}
         </button>
       ))}
     </div>

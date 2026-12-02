@@ -75,9 +75,36 @@ export interface Travail {
   sorties: string[];
   controles: Controle[];
   erreur: string | null;
+  /** Code stable de l'erreur (ENOENT, ESPACE, INACTIVITE, ARRET_BRUTAL…). */
+  codeErreur: string | null;
+  /** Journal du travail : étapes, avertissements des outils, nouvelles tentatives (horodaté, borné). */
+  journal: string[];
+  /** Numéro de l'essai en cours ou du dernier essai (1 au premier). */
+  tentative: number;
+  /** Repris après une interruption (arrêt de l'app pendant le traitement). */
+  reprise: boolean;
+  /** Ordre de traitement et d'affichage. */
+  ordre: number;
+  /** Lot auquel appartient le travail (null hors lot). */
+  lot: string | null;
+  /** Prochaine tentative possible (attente après une erreur passagère), ou null. */
+  disponibleLe: number | null;
   ajouteLe: number;
   debuteLe: number | null;
   finiLe: number | null;
+}
+
+/** État général de la file : pause et avancement du lot en cours. */
+export interface EtatFile {
+  enPause: boolean;
+  lot: {
+    id: string;
+    total: number;
+    termines: number;
+    octets: number;
+    octetsTermines: number;
+    debut: number;
+  } | null;
 }
 
 export interface Refus {
@@ -100,6 +127,9 @@ export interface EtatSurveillance {
   prereglageId: string | null;
   /** Fichiers confiés à la file depuis le démarrage de la surveillance. */
   traites: number;
+  /** Détection : événements du système (natif) ou scrutation périodique (volumes réseau). */
+  mode: "natif" | "scrutation" | null;
+  /** Problème en cours (dossier introuvable, volume déconnecté…) ; la surveillance réessaie seule. */
   erreur: string | null;
 }
 
@@ -119,10 +149,17 @@ export type ActionMenu =
   | "ajouter"
   | "surveiller"
   | "nouveau-prereglage"
+  | "pause"
+  | "relancer-echecs"
   | "annuler-tout"
   | "nettoyer"
   | "barre-laterale"
   | "inspecteur"
+  | "filtre:tous"
+  | "filtre:actifs"
+  | "filtre:problemes"
+  | "filtre:termines"
+  | "diagnostic"
   | "catalogue";
 
 /** Outil externe déclaré dans src/commun/traitement.ts (BINAIRES). */

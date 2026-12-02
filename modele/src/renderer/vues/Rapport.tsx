@@ -3,21 +3,30 @@ import { estActif, estFini, LIBELLES_ETATS, type Travail } from "@commun/types";
 import { Bouton, BoutonIcone } from "../composants/Boutons";
 import { Etiquette, PastilleNiveau, Progression, VARIANTE_ETAT } from "../composants/Indicateurs";
 import { Section } from "../composants/Section";
-import { apercu, copierRapport, montrer, relancer } from "./actionsTravail";
+import { enAttenteDeTentative } from "../etat/app";
+import { apercu, copierRapport, montrer, prioriser, relancer } from "./actionsTravail";
 
-/** Rapport d'un travail : résultat, contrôles qualité, fichiers produits, informations. */
+/** Rapport d'un travail : résultat, contrôles qualité, fichiers produits, informations, journal. */
 export function Rapport({ travail: t }: { travail: Travail }) {
   const fini = estFini(t.etat);
   const duree = t.debuteLe && t.finiLe ? dureeCalcul(t.finiLe - t.debuteLe) : null;
+  const nouvelEssai = enAttenteDeTentative(t);
   return (
     <>
       <div className="rapport-tete">
         <h2 className="selectionnable">{t.nom}</h2>
         <div className="rapport-ligne">
-          <Etiquette variante={VARIANTE_ETAT[t.etat]}>{LIBELLES_ETATS[t.etat]}</Etiquette>
+          <Etiquette variante={nouvelEssai ? "attention" : VARIANTE_ETAT[t.etat]}>{nouvelEssai ? "Nouvel essai" : LIBELLES_ETATS[t.etat]}</Etiquette>
+          {t.codeErreur && (
+            <Etiquette variante={t.etat === "erreur" ? "erreur" : "neutre"} mono titre="Code de l'erreur">
+              {t.codeErreur}
+            </Etiquette>
+          )}
           <span>{t.prereglageNom}</span>
           {duree && <span>· {duree}</span>}
           {t.finiLe && <span>· {heure(t.finiLe)}</span>}
+          {t.tentative > 1 && <span>· essai {t.tentative}</span>}
+          {t.reprise && <span>· repris après une interruption</span>}
           {t.origine === "surveillance" && <span>· dossier surveillé</span>}
         </div>
         {estActif(t.etat) && <Progression valeur={t.etat === "traitement" ? t.progression : null} />}
@@ -27,14 +36,17 @@ export function Rapport({ travail: t }: { travail: Travail }) {
           <Bouton petit icone="montrer" onClick={() => void montrer(t)}>
             Afficher dans le Finder
           </Bouton>
-          {fini && (
-            <Bouton petit icone="copier" onClick={() => void copierRapport(t)}>
-              Copier le rapport
-            </Bouton>
-          )}
+          <Bouton petit icone="copier" onClick={() => void copierRapport(t)}>
+            Copier le rapport
+          </Bouton>
           {fini && (
             <Bouton petit variante="fantome" icone="relancer" onClick={() => void relancer(t)}>
               Relancer
+            </Bouton>
+          )}
+          {t.etat === "attente" && (
+            <Bouton petit variante="fantome" icone="fleche-haut" onClick={() => void prioriser(t)}>
+              Traiter en premier
             </Bouton>
           )}
         </div>
@@ -89,6 +101,12 @@ export function Rapport({ travail: t }: { travail: Travail }) {
             ))}
         </dl>
       </Section>
+
+      {t.journal.length > 0 && (
+        <Section cle={t.etat === "erreur" ? "rapport.journal.erreur" : "rapport.journal"} titre="Journal" compte={t.journal.length} ouverte={t.etat === "erreur"}>
+          <pre className="journal">{t.journal.join("\n")}</pre>
+        </Section>
+      )}
     </>
   );
 }

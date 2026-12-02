@@ -8,6 +8,7 @@ import { app, BrowserWindow, clipboard, dialog, shell } from "electron";
 import type { Prereglage } from "@commun/prereglage";
 import { DESCRIPTION_ENTREES, EXTENSIONS } from "@commun/traitement";
 import { etatBinaires } from "./binaires";
+import { texteDiagnostic } from "./diagnostic";
 import { cheminAbsolu, gerer, texte, textes } from "./ipc";
 import { cheminJournal } from "./journal";
 import type { Secrets } from "./secrets";
@@ -46,6 +47,7 @@ export function enregistrerCanaux(c: ContexteCanaux): void {
     },
   }));
   gerer("app:pret", () => c.surPret());
+  gerer("app:diagnostic", () => ({ texte: texteDiagnostic(s) }));
 
   // ---------------------------------------------------------------- réglages et secrets
   gerer("reglages:lire", async () => ({ reglages: s.reglages.lire(), secrets: await secrets.etats() }));
@@ -74,7 +76,7 @@ export function enregistrerCanaux(c: ContexteCanaux): void {
   });
 
   // ---------------------------------------------------------------- travaux
-  gerer("travaux:lister", () => ({ travaux: s.file.lister() }));
+  gerer("travaux:lister", () => ({ travaux: s.file.lister(), etat: s.file.etat() }));
   gerer("travaux:ajouter", (_e, chemins, prereglageId) =>
     s.ajouterFichiers(textes(chemins, "chemins"), texte(prereglageId, "préréglage"), "manuel"),
   );
@@ -84,12 +86,14 @@ export function enregistrerCanaux(c: ContexteCanaux): void {
   gerer("travaux:annulerTout", () => {
     s.file.annulerTout();
   });
-  gerer("travaux:relancer", async (_e, id, prereglageId) => {
-    const t = s.file.lire(texte(id, "id"));
-    if (!t) throw new Error("Travail introuvable.");
-    const { ajoutes, refus } = await s.ajouterFichiers([t.entree], prereglageId ? texte(prereglageId, "préréglage") : t.prereglageId, t.origine);
-    if (!ajoutes.length) throw new Error(refus[0] ? `${refus[0].raison} : ${t.nom}` : "Impossible de relancer ce travail.");
-    return { id: ajoutes[0] };
+  gerer("travaux:relancer", (_e, id, prereglageId) => {
+    const p = prereglageId ? s.prereglages.lire(texte(prereglageId, "préréglage")) : undefined;
+    if (prereglageId && !p) throw new Error("Préréglage introuvable.");
+    s.file.relancer(texte(id, "id"), p && { id: p.id, nom: p.nom });
+  });
+  gerer("travaux:relancerEchecs", () => ({ nombre: s.file.relancerEchecs() }));
+  gerer("travaux:prioriser", (_e, ids) => {
+    s.file.prioriser(textes(ids, "ids"));
   });
   gerer("travaux:retirer", (_e, ids) => {
     s.file.retirer(textes(ids, "ids"));
@@ -97,13 +101,18 @@ export function enregistrerCanaux(c: ContexteCanaux): void {
   gerer("travaux:nettoyer", () => {
     s.file.nettoyer();
   });
+  gerer("file:pause", (_e, pause) => {
+    s.file.mettreEnPause(pause === true);
+    return { etat: s.file.etat() };
+  });
 
   // ---------------------------------------------------------------- surveillance
   gerer("surveillance:etat", () => ({ etat: s.surveillance.etat() }));
-  gerer("surveillance:demarrer", async (_e, dossier, prereglageId) => {
+  gerer("surveillance:demarrer", async (_e, dossier, prereglageId, options) => {
     const p = s.prereglages.lire(texte(prereglageId, "préréglage"));
     if (!p) throw new Error("Préréglage introuvable.");
-    return { etat: await s.surveillance.demarrer(cheminAbsolu(dossier, "dossier"), p.id) };
+    const existants = options?.existants === "traiter" ? "traiter" : "ignorer";
+    return { etat: await s.surveillance.demarrer(cheminAbsolu(dossier, "dossier"), p.id, { existants }) };
   });
   gerer("surveillance:arreter", async () => ({ etat: await s.surveillance.arreter() }));
 

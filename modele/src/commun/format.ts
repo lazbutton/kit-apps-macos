@@ -64,6 +64,16 @@ export function dureeCalcul(ms: number): string {
   return `${Math.floor(s / 3600)}${INSECABLE}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}${INSECABLE}min`;
 }
 
+/** Temps restant estimé, arrondi vers le haut (« 10 s », « 3 min », « 1 h 05 ») : une estimation n'a pas de décimale. */
+export function dureeEstimee(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "—";
+  const secondes = Math.max(5, Math.ceil(ms / 5000) * 5);
+  if (secondes < 60) return `${secondes}${INSECABLE}s`;
+  const minutes = Math.ceil(ms / 60_000);
+  if (minutes < 60) return `${minutes}${INSECABLE}min`;
+  return `${Math.floor(minutes / 60)}${INSECABLE}h${INSECABLE}${String(minutes % 60).padStart(2, "0")}`;
+}
+
 /** « 14:05 ». */
 export function heure(horodatage: number): string {
   return new Date(horodatage).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
