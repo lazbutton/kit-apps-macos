@@ -84,6 +84,29 @@ export function dateHeure(horodatage: number): string {
   return new Date(horodatage).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
 }
 
+/**
+ * Moment passé, en bref, comme dans une liste de fichiers : « à l'instant », « il y a 5 min »,
+ * « il y a 3 h », « hier », « il y a 4 j », puis la date (« 12 nov. », « 12 nov. 2024 »).
+ */
+export function depuis(horodatage: number, maintenant = Date.now()): string {
+  if (!Number.isFinite(horodatage) || horodatage <= 0) return "—";
+  const ecart = Math.max(0, maintenant - horodatage);
+  const minutes = Math.floor(ecart / 60_000);
+  if (minutes < 1) return "à l'instant";
+  if (minutes < 60) return `il y a ${minutes}${INSECABLE}min`;
+  const jour = (t: number) => {
+    const d = new Date(t);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  };
+  const jours = Math.round((jour(maintenant) - jour(horodatage)) / 86_400_000);
+  if (jours === 0) return `il y a ${Math.floor(minutes / 60)}${INSECABLE}h`;
+  if (jours === 1) return "hier";
+  if (jours < 7) return `il y a ${jours}${INSECABLE}j`;
+  const d = new Date(horodatage);
+  const memeAnnee = d.getFullYear() === new Date(maintenant).getFullYear();
+  return d.toLocaleDateString("fr-FR", memeAnnee ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+}
+
 /** « 1 fichier », « 3 fichiers », « 0 travail ». */
 export function pluriel(n: number, singulier: string, forme?: string): string {
   return `${n}${INSECABLE}${n >= 2 ? (forme ?? `${singulier}s`) : singulier}`;

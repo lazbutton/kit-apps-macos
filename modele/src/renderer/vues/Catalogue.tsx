@@ -4,25 +4,30 @@
  * vues de l'app (ModuleApp.catalogue). C'est là qu'on pioche, et qu'on vérifie l'interface d'un coup d'œil.
  * Tout composant ajouté à DESIGN.md § 4 se montre ici.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { moduleApp } from "@app/renderer";
 import { CATALOGUE_BRIQUES } from "@briques/catalogue";
 import { valeurParDefaut, type SchemaObjet } from "@commun/schema";
 import { Accueil } from "../composants/Accueil";
-import { Bouton, BoutonIcone } from "../composants/Boutons";
+import { Bouton, BoutonIcone, BoutonRond } from "../composants/Boutons";
 import { Champ, ChampChemin, ChampChoix, ChampNombre, ChampTexte, Interrupteur } from "../composants/Champs";
+import { Chiffres } from "../composants/Chiffres";
 import { CadreDepot } from "../composants/Depot";
 import { Dialogue } from "../composants/Dialogue";
 import { BarreLaterale, Disposition, ElementBarre, GroupeBarre, InfoEntete, ListeBarre, Principal, Selecteur } from "../composants/Disposition";
 import { Encadre } from "../composants/Encadre";
 import { EnTeteFiche, ListeInfos } from "../composants/Fiche";
+import { FormeOnde } from "../composants/FormeOnde";
 import { FormulaireSchema } from "../composants/FormulaireSchema";
 import { Icone, NOMS_ICONES, type NomIcone } from "../composants/Icone";
 import { Badge, Etiquette, PastilleNiveau, Point, Progression } from "../composants/Indicateurs";
+import { Ligne, ListeLignes } from "../composants/Lignes";
 import { NomFichier } from "../composants/NomFichier";
 import { Puce } from "../composants/Puce";
+import { ChampRecherche } from "../composants/Recherche";
 import { Section } from "../composants/Section";
 import { Onglets, Segment } from "../composants/Segment";
+import { AideClavier, Touche } from "../composants/Touche";
 import { Vide } from "../composants/Vide";
 import { vue } from "../etat/coeur";
 import { toast } from "../etat/toasts";
@@ -221,6 +226,8 @@ function Indicateurs() {
         <Badge ton="attention" icone="attention" titre="À vérifier" />
         <Badge ton="erreur" icone="erreur" titre="Erreur" />
         <Badge icone="annule" titre="Annulé" />
+        <Badge icone="lecture" titre="Écouter (cliquable)" onClick={() => toast("Badge cliqué")} />
+        <Badge actif progression={0.64} icone="pause" titre="Mettre en pause (anneau avec icône)" onClick={() => toast("Badge cliqué")} />
       </div>
       <div className="rangee">
         <PastilleNiveau niveau="ok" />
@@ -351,10 +358,21 @@ function Barre() {
 }
 
 function Fiche() {
+  const [titre, setTitre] = useState("Compte rendu du 26 novembre");
   return (
     <div className="encart">
       <EnTeteFiche
-        titre="Compte rendu du 26 novembre"
+        titre={titre}
+        renommer={{
+          titre: "Renommer le document",
+          verifier: (nom) => (nom.includes("/") ? "Le nom ne peut pas contenir « / »." : null),
+          onValider: (nom) => {
+            setTitre(nom);
+            toast(`Renommé en « ${nom} ».`, "ok");
+            return true;
+          },
+          aide: "Le fichier est renommé dans le Finder.",
+        }}
         badge={<Badge ton="ok" icone="ok" titre="Publié" />}
         etiquettes={<Etiquette variante="accent">Nouveau</Etiquette>}
         ligne={
@@ -420,6 +438,103 @@ function Accueils() {
         <Vide icone="loupe" actions={<Bouton petit>Tout afficher</Bouton>}>
           Aucun fichier à vérifier.
         </Vide>
+      </div>
+    </>
+  );
+}
+
+const LIGNES_DEMO = [
+  { id: "a", nom: "Compte rendu du 26 novembre", detail: "Publié · 3 min de lecture", fin: "il y a 2 h", ton: "ok" as const, icone: "ok" as const },
+  { id: "b", nom: "Interview de Léa Martin", detail: "À vérifier · 12 Mo", fin: "hier", ton: "attention" as const, icone: "attention" as const },
+  { id: "c", nom: "Journal de la semaine", detail: "Brouillon", fin: "12 nov.", ton: undefined, icone: "horloge" as const },
+];
+
+function Lignes() {
+  const [texte, setTexte] = useState("");
+  const [choisi, setChoisi] = useState<string | null>("b");
+  const elements = LIGNES_DEMO.filter((e) => e.nom.toLowerCase().includes(texte.toLowerCase()));
+  return (
+    <>
+      <div className="rangee">
+        <ChampRecherche valeur={texte} onChange={setTexte} placeholder="Rechercher" raccourci="⌘F" />
+      </div>
+      <div className="encart">
+        <ListeLignes
+          etiquette="Exemple de liste"
+          elements={elements}
+          cle={(e) => e.id}
+          choisi={choisi}
+          onChoisir={setChoisi}
+          onActiver={(e) => toast(`Ouvrir « ${e.nom} »`)}
+          onEspace={(e) => toast(`Espace sur « ${e.nom} »`)}
+          vide={<Vide icone="loupe">Aucun résultat.</Vide>}
+          rendu={(e) => (
+            <Ligne
+              debut={<Badge ton={e.ton} icone={e.icone} />}
+              titre={e.nom}
+              detail={e.detail}
+              fin={e.fin}
+              actions={<BoutonIcone icone="montrer" petite titre="Afficher dans le Finder" />}
+            />
+          )}
+        />
+      </div>
+    </>
+  );
+}
+
+/** Crêtes factices : quelques phrases musicales, une attaque, une fin qui s'éteint. */
+function picsDemo(n: number): number[] {
+  return Array.from({ length: n }, (_, i) => {
+    const x = i / n;
+    const enveloppe = Math.min(1, x * 12) * Math.min(1, (1 - x) * 6);
+    const phrase = 0.55 + 0.45 * Math.abs(Math.sin(x * Math.PI * 7));
+    const grain = 0.6 + 0.4 * Math.abs(Math.sin(i * 12.9898) * Math.cos(i * 4.1414));
+    return enveloppe * phrase * grain;
+  });
+}
+
+function Lecture() {
+  const [position, setPosition] = useState(0.36);
+  const pics = useMemo(() => picsDemo(600), []);
+  return (
+    <>
+      <div className="rangee">
+        <BoutonRond icone="lecture" titre="Écouter" />
+        <BoutonRond icone="pause" titre="Mettre en pause" variante="normal" />
+        <FormeOnde pics={pics} progression={position} onChercher={setPosition} etiquette="Position dans l'exemple" position={`${Math.round(position * 100)} %`} />
+      </div>
+      <div className="rangee">
+        <FormeOnde pics={pics} compacte progression={0.8} />
+        <FormeOnde pics={null} compacte />
+      </div>
+    </>
+  );
+}
+
+function ChiffresEtClavier() {
+  return (
+    <>
+      <Chiffres
+        elements={[
+          { libelle: "Tempo", valeur: "124", unite: "BPM" },
+          { libelle: "Tonalité", valeur: "Fa♯ mineur" },
+          { libelle: "Mesure", valeur: "4/4" },
+        ]}
+      />
+      <div className="rangee">
+        <AideClavier
+          aides={[
+            { touches: ["Espace"], libelle: "écouter" },
+            { touches: ["↵"], libelle: "ouvrir" },
+            { touches: ["↑", "↓"], libelle: "changer d'élément" },
+          ]}
+        />
+      </div>
+      <div className="rangee">
+        <Touche>⌘</Touche>
+        <Touche>⇧</Touche>
+        <Touche>Espace</Touche>
       </div>
     </>
   );
@@ -545,7 +660,20 @@ const COMPOSANTS: SectionCatalogue[] = [
   { titre: "Encadrés", source: "composants/Encadre.tsx", description: "Un résultat expliqué en clair, avec l'action utile du moment.", Contenu: Encadres },
   { titre: "En-tête et nom de fichier", source: "composants/Disposition.tsx, NomFichier.tsx", description: "Ce qui s'applique (Selecteur), une précision (InfoEntete) ; nom tronqué au milieu.", Contenu: EnTete },
   { titre: "Barre latérale", source: "composants/Disposition.tsx", description: "Groupes, listes à choix, notes, actions au survol, alerte, liste vide.", Contenu: Barre },
-  { titre: "Fiche (inspecteur)", source: "composants/Fiche.tsx, Section.tsx", description: "En-tête d'une fiche, sections repliables, informations, journal.", Contenu: Fiche },
+  {
+    titre: "Liste de lignes et recherche",
+    source: "composants/Lignes.tsx, Recherche.tsx",
+    description: "Une liste au clavier (↑ ↓, Entrée, Espace, menu contextuel) ; le champ qui la filtre (Échap l'efface).",
+    Contenu: Lignes,
+  },
+  {
+    titre: "Lecture",
+    source: "composants/FormeOnde.tsx, Boutons.tsx",
+    description: "Forme d'onde (un clic s'y déplace), bouton rond de lecture.",
+    Contenu: Lecture,
+  },
+  { titre: "Chiffres clés et clavier", source: "composants/Chiffres.tsx, Touche.tsx", description: "Trois ou quatre valeurs d'un coup d'œil ; les touches à connaître.", Contenu: ChiffresEtClavier },
+  { titre: "Fiche (inspecteur)", source: "composants/Fiche.tsx, Section.tsx", description: "En-tête d'une fiche (titre renommable : survolez-le), sections repliables, informations, journal.", Contenu: Fiche },
   { titre: "Accueil et état vide", source: "composants/Accueil.tsx, Depot.tsx, Vide.tsx", Contenu: Accueils },
   { titre: "Toasts et dialogue", source: "etat/toasts.ts, composants/Dialogue.tsx", Contenu: ToastsEtDialogue },
   { titre: "Icônes", source: "composants/Icone.tsx", Contenu: Icones },

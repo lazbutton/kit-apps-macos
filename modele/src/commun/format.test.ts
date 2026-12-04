@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cheminCourt, dureeCalcul, dureeEstimee, dureeMedia, mesure, nombre, pluriel, pourcentage, signe, taille } from "./format";
+import { cheminCourt, depuis, dureeCalcul, dureeEstimee, dureeMedia, mesure, nombre, pluriel, pourcentage, signe, taille } from "./format";
 
 const ns = (t: string) => t.replace(/[\u00a0\u202f]/g, " ");
 
@@ -34,5 +34,20 @@ describe("format", () => {
     expect(ns(pluriel(3, "fichier"))).toBe("3 fichiers");
     expect(cheminCourt("/Users/moi/Desktop/x", "/Users/moi")).toBe("~/Desktop/x");
     expect(cheminCourt("/Volumes/x", "/Users/moi")).toBe("/Volumes/x");
+  });
+});
+
+describe("depuis", () => {
+  const maintenant = new Date(2026, 11, 4, 15, 0).getTime();
+  const avant = (ms: number) => maintenant - ms;
+  it("dit un moment passé en bref, puis la date", () => {
+    expect(depuis(avant(20_000), maintenant)).toBe("à l'instant");
+    expect(depuis(avant(5 * 60_000), maintenant)).toBe("il y a 5\u00a0min");
+    expect(depuis(avant(3 * 3_600_000), maintenant)).toBe("il y a 3\u00a0h");
+    expect(depuis(new Date(2026, 11, 3, 23, 0).getTime(), maintenant)).toBe("hier");
+    expect(depuis(new Date(2026, 10, 30, 12, 0).getTime(), maintenant)).toBe("il y a 4\u00a0j");
+    expect(depuis(new Date(2026, 10, 12).getTime(), maintenant)).toBe("12 nov.");
+    expect(depuis(new Date(2024, 10, 12).getTime(), maintenant)).toBe("12 nov. 2024");
+    expect(depuis(0, maintenant)).toBe("—");
   });
 });

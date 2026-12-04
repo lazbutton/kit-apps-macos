@@ -15,7 +15,7 @@
   color: var(--texte);
   font-weight: var(--g-moyen);
   white-space: nowrap;
-  transition: background var(--d-rapide);
+  transition: background var(--d-rapide), color var(--d-rapide), box-shadow var(--d-rapide);
 }
 .bouton:hover {
   background: var(--appui);
@@ -76,6 +76,7 @@
   border-radius: var(--r-md);
   background: transparent;
   color: var(--texte-attenue);
+  transition: background var(--d-rapide), color var(--d-rapide);
 }
 .icone:hover {
   background: var(--survol);
@@ -121,7 +122,7 @@ kbd {
   background: transparent;
   color: var(--texte-attenue);
   white-space: nowrap;
-  transition: color var(--d-rapide);
+  transition: color var(--d-rapide), background var(--d-rapide), box-shadow var(--d-rapide);
 }
 .segment button:hover {
   color: var(--texte);
@@ -566,6 +567,25 @@ input.interrupteur:disabled {
 .badge.indetermine .anneau {
   animation: tourne var(--d-boucle-lente) linear infinite;
 }
+/* icône au centre de l'anneau (pause d'une écoute en cours…) */
+.badge.actif > .ico {
+  width: 12px;
+  height: 12px;
+  color: var(--accent-texte);
+}
+/* badge-bouton : lecture d'une ligne… */
+.bouton-badge {
+  padding: 0;
+  border: 0;
+  transition: background var(--d-rapide), color var(--d-rapide);
+}
+.bouton-badge:hover {
+  background: var(--appui);
+  color: var(--texte);
+}
+.bouton-badge.actif:hover {
+  background: var(--survol);
+}
 
 /* ------------------------------------------------------------ listes de la barre latérale */
 .groupe + .groupe {
@@ -598,6 +618,7 @@ input.interrupteur:disabled {
   padding: 0 var(--e-2) 0 var(--e-4);
   border-radius: var(--r-md);
   color: var(--texte-attenue);
+  transition: background var(--d-rapide), color var(--d-rapide);
 }
 .liste li:hover {
   background: var(--survol);
@@ -662,6 +683,7 @@ input.interrupteur:disabled {
   height: 40px;
   padding: 0 var(--e-6) 0 var(--e-7);
   font-weight: var(--g-moyen);
+  transition: background var(--d-rapide);
 }
 .section > summary:hover {
   background: var(--survol);
@@ -1095,6 +1117,12 @@ details[open] > summary .chevron {
   color: var(--texte-discret);
   font-size: var(--t-sm);
 }
+/* « Publié · 10:42 · 3 min de lecture » : un point discret entre deux informations */
+.fiche-ligne > * + *::before {
+  content: "·";
+  margin-right: var(--e-4);
+  color: var(--texte-discret);
+}
 .fiche-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1104,6 +1132,34 @@ details[open] > summary .chevron {
   display: flex;
   align-items: center;
   gap: var(--e-4);
+}
+/* titre renommable : le crayon paraît au survol ; la saisie prend la place du titre, dans sa typographie */
+.fiche-renommer {
+  opacity: 0;
+  transition: opacity var(--d-rapide);
+}
+.fiche-titre:hover .fiche-renommer,
+.fiche-renommer:focus-visible {
+  opacity: 1;
+}
+/* pendant la saisie, les étiquettes restent sur la ligne du nom, pas au milieu de la saisie et de son aide */
+.fiche-titre:has(.titre-modifiable) {
+  align-items: baseline;
+}
+.titre-modifiable {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--e-2);
+  min-width: 0;
+}
+.titre-modifiable .saisie {
+  width: calc(100% + 2 * var(--e-3));
+  height: auto;
+  margin: calc(-1 * var(--e-1)) calc(-1 * var(--e-3));
+  padding: var(--e-1) var(--e-3);
+  font-size: var(--t-md);
+  font-weight: var(--g-moyen);
 }
 .fiche-description {
   margin: 0;
@@ -1320,4 +1376,328 @@ details[open] > summary .chevron {
   left: 0;
   border-radius: 0;
   background: transparent;
+}
+
+/* ------------------------------------------------------------ bouton rond (lecteur, envoi) */
+.rond {
+  display: grid;
+  place-items: center;
+  width: var(--h-ligne);
+  height: var(--h-ligne);
+  padding: 0;
+  flex: none;
+  border: 0;
+  border-radius: var(--r-pilule);
+  background: var(--survol);
+  box-shadow: var(--elevation-bouton);
+  color: var(--texte);
+  transition: background var(--d-rapide), transform var(--d-rapide);
+}
+.rond:hover {
+  background: var(--appui);
+}
+.rond:active {
+  transform: scale(0.94);
+}
+.rond:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+.rond.primaire {
+  background: var(--texte);
+  box-shadow: none;
+  color: var(--texte-inverse);
+}
+.rond.primaire:hover {
+  background: var(--primaire-survol);
+}
+
+/* ------------------------------------------------------------ champ de recherche (en-tête d'une liste) */
+.recherche {
+  display: flex;
+  flex: 0 1 var(--l-recherche);
+  align-items: center;
+  gap: var(--e-3);
+  min-width: 120px;
+  height: var(--h-champ);
+  padding: 0 var(--e-2) 0 var(--e-4);
+  border-radius: var(--r-md);
+  background: var(--fond);
+  box-shadow: var(--elevation-champ);
+  color: var(--texte-discret);
+  cursor: text;
+  transition: box-shadow var(--d-rapide), color var(--d-rapide);
+}
+.recherche:hover {
+  box-shadow: 0 0 0 0.5px var(--bord-fort);
+}
+.recherche:focus-within {
+  box-shadow: 0 0 0 1px var(--accent-texte);
+  color: var(--texte-attenue);
+}
+.recherche input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--texte);
+}
+.recherche input:focus-visible {
+  outline: none;
+}
+.recherche input::placeholder {
+  color: var(--texte-discret);
+}
+.recherche input::-webkit-search-cancel-button {
+  display: none;
+}
+.recherche kbd {
+  padding-right: var(--e-3);
+}
+.recherche-effacer {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  flex: none;
+  border: 0;
+  border-radius: var(--r-pilule);
+  background: var(--couche-2);
+  color: var(--texte-attenue);
+}
+.recherche-effacer:hover {
+  background: var(--couche-3);
+  color: var(--texte);
+}
+.recherche-effacer .ico {
+  width: 12px;
+  height: 12px;
+}
+
+/* ------------------------------------------------------------ lignes de la zone principale (liste et détail) */
+.lignes {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--e-3) var(--e-4) var(--e-6);
+  outline: none;
+}
+.lignes:focus-visible {
+  outline: none;
+}
+.ligne {
+  display: flex;
+  align-items: center;
+  gap: var(--e-5);
+  height: var(--h-ligne-double);
+  padding: 0 var(--e-6) 0 var(--e-5);
+  border-radius: var(--r-lg);
+  color: var(--texte-attenue);
+  transition: background var(--d-rapide), color var(--d-rapide);
+}
+.ligne + .ligne {
+  margin-top: var(--e-1);
+}
+.ligne:hover {
+  background: var(--survol);
+}
+.ligne.choisie {
+  background: var(--couche-1);
+}
+/* au clavier, la ligne choisie de la liste qui a le focus est cerclée */
+.lignes:focus-visible .ligne.choisie {
+  box-shadow: inset 0 0 0 1px var(--bord-fort);
+}
+.ligne-debut {
+  display: flex;
+  flex: none;
+}
+.ligne-texte {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+.ligne-titre,
+.ligne-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ligne-titre {
+  color: var(--texte);
+}
+.ligne-detail {
+  color: var(--texte-discret);
+  font-size: var(--t-sm);
+}
+.ligne-fin {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  color: var(--texte-discret);
+  font-size: var(--t-sm);
+  white-space: nowrap;
+}
+.ligne-actions {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: var(--e-1);
+}
+.ligne:hover .ligne-actions {
+  display: flex;
+}
+.ligne:hover .ligne-actions + .ligne-fin {
+  display: none;
+}
+.lignes-vide {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.lignes-vide > * {
+  flex: 1;
+}
+
+/* ------------------------------------------------------------ forme d'onde (lecteur, aperçu audio) */
+.onde {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: var(--h-onde);
+  touch-action: none;
+}
+.onde.compacte {
+  height: var(--h-onde-compacte);
+}
+.onde svg {
+  display: block;
+}
+.onde path {
+  fill: currentColor;
+}
+.onde-fond,
+.onde-jouee {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  overflow: hidden;
+}
+.onde-fond {
+  right: 0;
+  color: var(--couche-4);
+  transition: color var(--d-rapide);
+}
+.onde.cliquable:hover .onde-fond {
+  color: var(--texte-discret);
+}
+.onde-jouee {
+  width: var(--p);
+  color: var(--accent-texte);
+}
+.onde-tete,
+.onde-survol {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--p);
+  width: 1px;
+  pointer-events: none;
+}
+.onde-tete {
+  background: var(--texte);
+}
+.onde-survol {
+  background: var(--bord-fort);
+}
+/* crêtes pas encore calculées : une ligne à mi-hauteur */
+.onde.attente::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background: var(--couche-3);
+}
+
+/* ------------------------------------------------------------ chiffres clés (fiche) */
+.chiffres {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--e-3);
+  margin: 0;
+}
+.chiffre {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  min-width: 0;
+  padding: var(--e-4) var(--e-5);
+  border-radius: var(--r-lg);
+  background: var(--surface-legere);
+  box-shadow: inset 0 0 0 1px var(--bord-leger);
+}
+.chiffre dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--texte);
+  font-size: var(--t-md);
+  font-weight: var(--g-moyen);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chiffre-unite {
+  margin-left: var(--e-2);
+  color: var(--texte-discret);
+  font-size: var(--t-xs);
+  font-weight: var(--g-normal);
+}
+.chiffre dt {
+  color: var(--texte-discret);
+  font-size: var(--t-xs);
+}
+
+/* ------------------------------------------------------------ touches du clavier */
+.touche {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--e-3);
+  border-radius: var(--r-sm);
+  background: var(--couche-1);
+  box-shadow: inset 0 -1px 0 0 var(--bord), 0 0 0 0.5px var(--bord-fort);
+  color: var(--texte-attenue);
+  font: var(--g-moyen) var(--t-xs) var(--sans);
+  letter-spacing: 0;
+}
+.aide-clavier {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--e-4) var(--e-7);
+  margin: 0;
+  padding: 0;
+  color: var(--texte-discret);
+  font-size: var(--t-sm);
+  list-style: none;
+}
+.aide-clavier li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-2);
+}
+.aide-clavier li > span {
+  margin-left: var(--e-2);
 }

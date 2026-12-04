@@ -42,3 +42,20 @@ export function BoutonIcone({ icone, titre, petite, active, className, type = "b
     </button>
   );
 }
+
+interface PropsBoutonRond extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
+  icone: NomIcone;
+  /** Obligatoire : bulle d'aide et nom lu par VoiceOver (« Écouter (Espace) »). */
+  titre: string;
+  /** primaire : blanc, l'action principale d'un lecteur ou d'une boîte de demande ; normal : neutre. */
+  variante?: "primaire" | "normal";
+}
+
+/** Bouton rond de 32 px : lecture et pause d'un lecteur, envoi d'une demande. */
+export function BoutonRond({ icone, titre, variante = "primaire", className, type = "button", ...reste }: PropsBoutonRond) {
+  return (
+    <button type={type} className={cx("rond", variante === "primaire" && "primaire", className)} title={titre} aria-label={titre} {...reste}>
+      <Icone nom={icone} />
+    </button>
+  );
+}

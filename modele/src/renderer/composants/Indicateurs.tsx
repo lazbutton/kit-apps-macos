@@ -20,23 +20,44 @@ export function Etiquette(props: { variante?: VarianteEtiquette; mono?: boolean;
 /**
  * Badge rond de 28 px, en tête d'une ligne ou d'une fiche : une icône sur un fond teinté par le ton ; ou,
  * pour une activité en cours (`actif`), un anneau de progression (`progression` de 0 à 1 ; absente ou
- * null : l'anneau tourne, la durée est inconnue).
+ * null : l'anneau tourne, la durée est inconnue), avec l'icône au centre si elle est donnée. Avec
+ * `onClick`, c'est un bouton (lecture d'une ligne…) : `titre` est alors obligatoire (bulle et VoiceOver).
  */
-export function Badge(props: { icone?: NomIcone; ton?: Ton; actif?: boolean; progression?: number | null; titre?: string }) {
-  if (props.actif) {
-    const p = props.progression ?? null;
-    return (
-      <span className={cx("badge", "actif", p === null && "indetermine")} title={props.titre}>
+export function Badge(props: { icone?: NomIcone; ton?: Ton; actif?: boolean; progression?: number | null; titre?: string; onClick?: () => void }) {
+  const p = props.progression ?? null;
+  const classes = cx("badge", props.actif ? "actif" : props.ton, props.actif && p === null && "indetermine", props.onClick && "bouton-badge");
+  const contenu = (
+    <>
+      {props.actif && (
         <svg className="anneau" viewBox="0 0 28 28" aria-hidden="true">
           <circle className="piste" cx="14" cy="14" r="12" />
           <circle className="arc" cx="14" cy="14" r="12" pathLength={100} style={p === null ? undefined : { "--avance": String(Math.round(p * 100)) }} />
         </svg>
-      </span>
+      )}
+      {props.icone && <Icone nom={props.icone} />}
+    </>
+  );
+  if (props.onClick) {
+    const clic = props.onClick;
+    return (
+      <button
+        type="button"
+        className={classes}
+        title={props.titre}
+        aria-label={props.titre}
+        onClick={(e) => {
+          e.stopPropagation();
+          clic();
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      >
+        {contenu}
+      </button>
     );
   }
   return (
-    <span className={cx("badge", props.ton)} title={props.titre}>
-      {props.icone && <Icone nom={props.icone} />}
+    <span className={classes} title={props.titre}>
+      {contenu}
     </span>
   );
 }
