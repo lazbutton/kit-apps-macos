@@ -39,8 +39,8 @@ export function App() {
               icone: "briques",
               texte: (
                 <>
-                  Elle pioche dans les briques de <span className="mono">src/briques</span> : file de travaux, préréglages, fichiers, dossier surveillé, outils
-                  externes, secrets…
+                  Elle pioche dans les briques de <span className="mono">src/briques</span> : file de travaux, préréglages, fichiers, dossier surveillé, aperçus,
+                  écoute, secrets…
                 </>
               ),
             },
@@ -58,7 +58,7 @@ export function App() {
           }
           note={
             <>
-              Une app complète pour s'inspirer : <span className="mono">exemples/traitement-par-lots</span>
+              Deux apps complètes pour s'inspirer : <span className="mono">exemples/traitement-par-lots</span>, <span className="mono">exemples/bibliotheque-audio</span>
             </>
           }
         >

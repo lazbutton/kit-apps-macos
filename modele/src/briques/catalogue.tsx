@@ -4,6 +4,7 @@
  * interface y figurent aussi. Créer une brique = ajouter sa section ici (voir AGENTS.md).
  */
 import type { SectionCatalogue } from "@interface/hote";
+import { CATALOGUE_ECOUTE } from "./ecoute/renderer/catalogue";
 import { CATALOGUE_FICHIERS } from "./fichiers/renderer/catalogue";
 import { CATALOGUE_FILE_DE_TRAVAUX } from "./file-de-travaux/renderer/catalogue";
 import { CATALOGUE_OUTILS_EXTERNES } from "./outils-externes/renderer/catalogue";
@@ -32,4 +33,12 @@ export const CATALOGUE_BRIQUES: SectionCatalogue[] = [
     Contenu: sansInterface("Sans interface : un réglage « Processus séparé » (CHAMP_ISOLER) à placer dans les réglages avancés."),
   },
   CATALOGUE_SECRETS,
+  {
+    titre: "Aperçus",
+    source: "src/briques/apercus",
+    description:
+      "Montrer à l'interface les fichiers du disque (images, son, vidéo) par des adresses apercu://, seulement ceux que l'app déclare connus ; plages d'octets pour se déplacer dans un son ou une vidéo, conversion à la volée possible.",
+    Contenu: sansInterface("Sans composant : <img src={piste.url}>, <audio>, <video> avec les adresses que donne urlApercu() dans le principal."),
+  },
+  CATALOGUE_ECOUTE,
 ];
