@@ -86,6 +86,7 @@ Le pire niveau des contrôles donne l'état final : `ok` et `info` → Prêt, `a
 | Un travail bloqué ne bloque pas la file | chien de garde : sans signe de vie pendant `traitement.inactiviteMin`, erreur `INACTIVITE` ; étape, progression, journal, info comptent | dans un long calcul silencieux, appeler `ctx.battement()` |
 | Les erreurs passagères se réparent seules | erreur passagère (`EBUSY`, `ETIMEDOUT`, `ECONNRESET`, `ESTALE`, `EIO`…, ou `ErreurApp` `{ transitoire: true }`) retentée après 2 s, 4 s, 8 s… ; « Nouvel essai » dans la file | `throw new ErreurApp("Serveur indisponible.", "RESEAU", { transitoire: true })` |
 | Chaque erreur se comprend | message en français, code stable, journal du travail dans le rapport | `throw new ErreurApp(message, "CODE")` plutôt qu'une `Error` anonyme ; `ctx.journal()` pour ce qui aide à comprendre |
+| Le bilan d'un lot est exact et ses échecs restent relançables, même plus grand que l'historique | les travaux terminés du lot en cours ne sont jamais élagués (liste, compteur, « Relancer les échecs », `travaux.json`) ; l'historique réglé (`avance.historique`) s'applique à la fin du lot, une fois le bilan donné, et au lancement, en retirant les plus anciens et les erreurs en dernier : elles restent à voir et à relancer | rien |
 | L'interface reste fluide | mises à jour regroupées (20 par seconde au plus), liste virtuelle | rien |
 
 ## Pièges

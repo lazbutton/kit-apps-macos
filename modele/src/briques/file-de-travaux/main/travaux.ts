@@ -64,7 +64,11 @@ export interface OptionsFile {
   inactivite?: () => number;
   /** Premier délai avant une nouvelle tentative (ms), doublé à chaque essai. */
   delaiTentative?: number;
-  /** Nombre de travaux terminés gardés dans la liste (les plus anciens sont retirés). */
+  /**
+   * Nombre de travaux terminés gardés dans la liste (les plus anciens sont retirés, les erreurs en
+   * dernier). Ceux du lot en cours sont tous gardés jusqu'à sa fin : son bilan et « Relancer les
+   * échecs » les comptent.
+   */
   historique?: () => number;
   /** Reprendre au lancement les travaux interrompus (sinon ils sont marqués annulés). */
   reprendre?: () => boolean;
@@ -369,11 +373,10 @@ export class FileTravaux {
     clearTimeout(this.minuterieStockage);
     this.minuterieStockage = undefined;
     if (!this.options.stockage) return;
-    const historique = this.options.historique?.() ?? 1000;
     const tous = this.lister();
-    const finis = tous.filter((t) => estFini(t.etat)).sort((a, b) => (b.finiLe ?? 0) - (a.finiLe ?? 0)).slice(0, historique);
-    const gardes = new Set([...tous.filter((t) => !estFini(t.etat)), ...finis].map((t) => t.id));
-    this.options.stockage.enregistrer({ version: 1, enPause: this.enPause, travaux: tous.filter((t) => gardes.has(t.id)) });
+    // mêmes règles que la liste : le lot en cours est gardé entier, les erreurs en dernier
+    const ecartes = new Set(this.horsHistorique(tous, this.options.historique?.() ?? 1000).map((t) => t.id));
+    this.options.stockage.enregistrer({ version: 1, enPause: this.enPause, travaux: tous.filter((t) => !ecartes.has(t.id)) });
   }
 
   // ---------------------------------------------------------------- fonctionnement
@@ -400,6 +403,8 @@ export class FileTravaux {
       this.travaux.set(t.id, t);
       this.prochainOrdre = Math.max(this.prochainOrdre, Math.ceil(t.ordre) + 1);
     }
+    // un arrêt brutal pendant un grand lot a pu laisser plus de travaux terminés que l'historique
+    for (const t of this.horsHistorique(this.travaux.values(), this.options.historique?.() ?? Infinity)) this.travaux.delete(t.id);
     const attente = [...this.travaux.values()].filter((t) => t.etat === "attente");
     if (attente.length) {
       const lot = this.lotCourant();
@@ -620,11 +625,27 @@ export class FileTravaux {
     }
   }
 
-  /** Retire les travaux terminés les plus anciens au-delà de l'historique réglé. */
+  /** Retire les travaux terminés en trop au-delà de l'historique réglé (voir horsHistorique). */
   private limiterHistorique(): void {
-    const max = this.options.historique?.() ?? Infinity;
-    const finis = [...this.travaux.values()].filter((t) => estFini(t.etat)).sort((a, b) => (a.finiLe ?? 0) - (b.finiLe ?? 0));
-    if (finis.length > max) this.retirer(finis.slice(0, finis.length - max).map((t) => t.id));
+    const ecartes = this.horsHistorique(this.travaux.values(), this.options.historique?.() ?? Infinity);
+    if (ecartes.length) this.retirer(ecartes.map((t) => t.id));
+  }
+
+  /**
+   * Travaux terminés en trop au-delà de `max` : les plus anciens, jamais ceux du lot en cours (son
+   * bilan, son compteur et « Relancer les échecs » en ont besoin) ; ils sont élagués à la fin du lot.
+   * Les erreurs partent en dernier : une fois le lot fini, elles restent à voir et à relancer.
+   */
+  private horsHistorique(travaux: Iterable<Travail>, max: number): Travail[] {
+    const finis = [...travaux].filter((t) => estFini(t.etat));
+    const exces = finis.length - max;
+    if (exces <= 0) return [];
+    const lot = this.lot?.id;
+    const erreur = (t: Travail) => Number(t.etat === "erreur");
+    return finis
+      .filter((t) => !lot || t.lot !== lot)
+      .sort((a, b) => erreur(a) - erreur(b) || (a.finiLe ?? 0) - (b.finiLe ?? 0))
+      .slice(0, exces);
   }
 
   private verifierFinDeLot(): void {
@@ -644,6 +665,8 @@ export class FileTravaux {
           dureeMs: Date.now() - lot.debut,
         });
       }
+      // le bilan est donné : le lot fini rentre dans l'historique réglé
+      this.limiterHistorique();
       this.publierEtat();
     }
     for (const r of this.attentes.splice(0)) r();

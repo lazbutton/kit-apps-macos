@@ -1,13 +1,14 @@
 /**
  * Cœur d'un processus de traitement isolé : reçoit un travail, l'exécute avec la fonction de traitement
  * de l'app et rend compte au principal (étapes, progression, journal, résultat ou erreur). Les noms de
- * sortie sont réservés par le principal (deux travaux ne prennent jamais le même) et chaque temporaire y
- * est noté avant d'être créé, pour être supprimé si ce processus s'arrête brutalement.
+ * sortie sont réservés par le principal (deux travaux ne prennent jamais le même, jamais celui d'une source)
+ * et chaque temporaire y est noté avant d'être créé, pour être supprimé si ce processus s'arrête brutalement.
+ * La mise en place d'une sortie (placerSortie) se fait ici, sans écraser un fichier apparu entre-temps.
  * Sans Electron : testé par vitest sur un canal en mémoire.
  */
 import fsp from "node:fs/promises";
 import path from "node:path";
-import { cheminTemporaire, verifierEspace, type SortiesTraitement } from "@briques/fichiers/main/fichiers";
+import { cheminTemporaire, ErreurConflit, placerSortie, verifierEspace, type PolitiqueConflit, type SortiesTraitement } from "@briques/fichiers/main/fichiers";
 import type { ContexteTravail } from "@briques/file-de-travaux/main/travaux";
 import { observerProcessus } from "@briques/outils-externes/main/processus";
 import { deserialiser, serialiser } from "@principal/erreurs";
@@ -106,26 +107,43 @@ export function demarrerTravailleur(
       siEchec: (fn) => nettoyages.push(fn),
     };
 
+    // Ce qui a servi à chaque réservation : finaliser() en a besoin (politique, autre nom si celui-ci est pris).
+    type Reservation = { dossier: string; base: string; extension: string; politique: PolitiqueConflit; sources: string[] };
+    const reservations = new Map<string, Reservation>();
+    const reserver = async (r: Reservation) => {
+      const chemin = await appeler<string>("reserver", r.dossier, r.base, r.extension, r.politique, r.sources);
+      reservations.set(chemin, r);
+      return chemin;
+    };
+
     const sorties: SortiesTraitement = {
-      reserver: (dossier, base, extension, politique) => appeler<string>("reserver", dossier, base, extension, politique),
+      reserver: (dossier, base, extension, politique, sources = []) => reserver({ dossier, base, extension, politique, sources: [...sources] }),
       preparer: async (chemin, opts = {}) => {
         const dossier = path.dirname(chemin);
         await fsp.mkdir(dossier, { recursive: true });
         if (opts.tailleEstimee) await verifierEspace(dossier, opts.tailleEstimee);
         const temporaire = cheminTemporaire(chemin);
         await appeler("noterTemporaire", temporaire);
+        // Un chemin non réservé ne connaît pas sa politique : il n'écrase rien (« ignorer »).
+        const r = reservations.get(chemin);
+        let actuel = chemin;
         return {
           temporaire,
           finaliser: async () => {
-            await fsp.rename(temporaire, chemin);
+            const final = await placerSortie(temporaire, actuel, r?.politique ?? "ignorer", async (pris) => {
+              if (!r) throw new ErreurConflit(pris);
+              actuel = await reserver({ ...r, politique: "suffixe" });
+              await appeler("liberer", pris, false);
+              return actuel;
+            });
             await appeler("oublierTemporaire", temporaire);
-            await appeler("liberer", chemin, true);
-            return chemin;
+            await appeler("liberer", final, true);
+            return final;
           },
           abandonner: async () => {
             await fsp.rm(temporaire, { force: true });
             await appeler("oublierTemporaire", temporaire);
-            await appeler("liberer", chemin, false);
+            await appeler("liberer", actuel, false);
           },
         };
       },

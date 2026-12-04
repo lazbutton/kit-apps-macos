@@ -1,8 +1,12 @@
 /**
  * Dossier surveillé : tout fichier accepté qui y arrive est confié à la file, sans intervention.
- *  - un fichier en cours de copie ou d'export n'est lu qu'une fois stable (awaitWriteFinish) ;
+ *  - un fichier en cours de copie ou d'export n'est lu qu'une fois stable (awaitWriteFinish) ; une copie
+ *    qui reprend après une pause donne une nouvelle version (taille, date), traitée elle aussi ; une copie
+ *    du Finder pas encore finie (date de création au 24/01/1984) est laissée de côté jusqu'à sa fin ;
  *  - les fichiers produits par l'app (et son sous-dossier de sortie) sont ignorés : pas de boucle ;
- *  - un fichier n'est traité qu'une fois (chemin + taille + date de modification, mémorisés sur disque) ;
+ *  - chaque version d'un fichier n'est traitée qu'une fois (chemin + taille + date de modification,
+ *    mémorisés sur disque) ; elle n'est notée qu'après avoir été confiée à l'app (surFichier), et la
+ *    mémoire n'est écrite qu'après `avantEnregistrement` : un arrêt brutal ne perd aucun fichier ;
  *  - volumes réseau (SMB, AFP, NFS…) : le Mac n'y signale pas les changements, ils sont scrutés ;
  *  - dossier disparu (volume déconnecté) : la surveillance attend son retour et reprend seule ;
  *  - au lancement, les fichiers arrivés pendant que l'app était fermée sont traités ; si le volume n'est
@@ -16,16 +20,29 @@ import { journal, messageErreur } from "@principal/journal";
 import { executer } from "@briques/outils-externes/main/processus";
 import { ecrireJson, lireJson } from "@principal/stockage";
 
+export interface OptionsMemoire {
+  /** Nombre de fichiers retenus (les plus anciens sont oubliés). */
+  max?: number;
+  /**
+   * Appelé juste avant d'écrire la mémoire sur disque : l'app y enregistre ce qu'elle a fait des fichiers
+   * notés (ex. `file.enregistrerMaintenant()`). Un fichier n'est ainsi « déjà vu » sur disque qu'une fois
+   * son travail sur disque. S'il lève, la mémoire n'est pas écrite (nouvel essai au prochain fichier).
+   */
+  avantEnregistrement?: () => void;
+}
+
 /** Mémoire des fichiers déjà vus (bornée aux 20 000 derniers). */
 export class MemoireTraites {
   private cles: string[];
   private ensemble: Set<string>;
   private minuterie: NodeJS.Timeout | undefined;
+  private max: number;
 
   constructor(
     private fichier: string | null,
-    private max = 20_000,
+    private options: OptionsMemoire = {},
   ) {
+    const max = (this.max = options.max ?? 20_000);
     const brut = fichier ? lireJson(fichier) : undefined;
     this.cles = Array.isArray(brut) ? brut.filter((c): c is string => typeof c === "string").slice(-max) : [];
     this.ensemble = new Set(this.cles);
@@ -45,13 +62,41 @@ export class MemoireTraites {
     this.ensemble.add(cle);
     if (this.cles.length > this.max) this.ensemble.delete(this.cles.shift()!);
     // au plus une écriture par seconde, même si des fichiers arrivent sans arrêt
-    this.minuterie ??= setTimeout(() => this.enregistrer(), 1000);
+    this.minuterie ??= setTimeout(() => {
+      try {
+        this.enregistrer();
+      } catch (e) {
+        journal.erreur("surveillance : mémoire des fichiers vus non enregistrée", e);
+      }
+    }, 1000);
   }
 
+  /** Écrit la mémoire sur disque, après `avantEnregistrement` (qui peut lever : rien n'est alors écrit). */
   enregistrer(): void {
     clearTimeout(this.minuterie);
     this.minuterie = undefined;
-    if (this.fichier) ecrireJson(this.fichier, this.cles);
+    if (!this.fichier) return;
+    this.options.avantEnregistrement?.();
+    ecrireJson(this.fichier, this.cles);
+  }
+}
+
+/**
+ * Copie du Finder pas encore finie : pendant la copie, macOS donne au fichier une date de création au
+ * 24 janvier 1984 (jour de sortie du Macintosh) ; il la remplace par la vraie à la fin.
+ */
+export function copieFinderEnCours(stats: { birthtime: Date }): boolean {
+  const ms = stats.birthtime.getTime();
+  // le 24 janvier 1984, quel que soit le fuseau horaire
+  return ms >= Date.UTC(1984, 0, 23, 12) && ms <= Date.UTC(1984, 0, 25, 12);
+}
+
+/** Stat d'un fichier, ou undefined s'il a disparu ou n'est pas lisible. */
+function lireStats(chemin: string): fs.Stats | undefined {
+  try {
+    return fs.statSync(chemin, { throwIfNoEntry: false });
+  } catch {
+    return undefined;
   }
 }
 
@@ -81,8 +126,15 @@ export interface OptionsSurveillance {
   accepte: (chemin: string) => boolean;
   /** À ignorer : fichiers produits, temporaires, sous-dossier de sortie (relatif au dossier surveillé). */
   ignore: (chemin: string, dossier: string) => boolean;
-  /** Un nouveau fichier stable est arrivé. */
-  surFichier: (chemin: string, taille: number, prereglageId: string) => void;
+  /**
+   * Un nouveau fichier (ou une nouvelle version d'un fichier) stable est arrivé : l'app le prend en charge
+   * (le confie à sa file). Il n'est noté comme vu qu'au retour (promesse tenue) ; s'il lève, il n'est pas
+   * noté et sera repris à son prochain changement ou au prochain démarrage. Ce qui est fait ici doit être
+   * sur disque avant la mémoire : voir `OptionsMemoire.avantEnregistrement`.
+   * `modifieLe` (date de modification, ms) distingue deux versions de même taille (ré-export, copie qui
+   * préalloue le fichier) : comparer la taille seule ne suffit pas pour reconnaître une version déjà confiée.
+   */
+  surFichier: (chemin: string, taille: number, prereglageId: string, modifieLe: number) => void | Promise<void>;
   surEtat: (etat: EtatSurveillance) => void;
   memoire: MemoireTraites;
   /** Délai sans changement de taille avant de lire un fichier (ms). */
@@ -112,6 +164,8 @@ export class Surveillance {
   private courant: EtatSurveillance = { ...ETAT_INACTIF };
   private minuterieSante: NodeJS.Timeout | undefined;
   private generation = 0;
+  /** Versions confiées à l'app dont le rappel n'est pas encore revenu (pas de doublon entre-temps). */
+  private enCours = new Set<string>();
   /** Que faire des fichiers présents quand le dossier (ré)apparaît. */
   private existantsAuRetour: OptionsDemarrage["existants"] = "traiter";
 
@@ -183,7 +237,9 @@ export class Surveillance {
       awaitWriteFinish: { stabilityThreshold: stabilite, pollInterval: Math.min(250, Math.max(50, stabilite / 4)) },
       ignored: (chemin) => chemin !== dossier && (path.basename(chemin).startsWith(".") || this.options.ignore(chemin, dossier)),
     });
-    observateur.on("add", (chemin, stats) => this.recevoir(chemin, stats));
+    // « change » : une copie qui reprend après une pause (SMB…) donne une nouvelle version, stable à son tour
+    observateur.on("add", (chemin) => void this.recevoir(chemin));
+    observateur.on("change", (chemin) => void this.recevoir(chemin));
     observateur.on("error", (e) => {
       journal.erreur("surveillance", e);
       this.courant.erreur = messageErreur(e);
@@ -234,20 +290,35 @@ export class Surveillance {
       const relatif = path.relative(dossier, chemin).split(path.sep);
       if (relatif.length > 9 || relatif.some((morceau) => morceau.startsWith("."))) continue;
       if (this.options.ignore(chemin, dossier) || !this.options.accepte(chemin)) continue;
-      const s = fs.statSync(chemin, { throwIfNoEntry: false });
-      if (s) this.options.memoire.noter(MemoireTraites.cle(chemin, s));
+      const s = lireStats(chemin);
+      // une copie du Finder en cours est un nouvel arrivant : elle sera traitée une fois finie
+      if (s && !copieFinderEnCours(s)) this.options.memoire.noter(MemoireTraites.cle(chemin, s));
     }
   }
 
-  private recevoir(chemin: string, stats: fs.Stats | undefined): void {
-    const s = stats ?? fs.statSync(chemin, { throwIfNoEntry: false });
-    if (!s?.isFile() || !this.courant.active || !this.courant.prereglageId) return;
-    if (!this.options.accepte(chemin)) return;
+  private async recevoir(chemin: string): Promise<void> {
+    const prereglageId = this.courant.prereglageId;
+    if (!this.courant.active || !prereglageId || !this.options.accepte(chemin)) return;
+    const s = lireStats(chemin);
+    if (!s?.isFile()) return;
+    // copie du Finder pas finie : rien n'est noté, le « change » de la fin de copie la présentera de nouveau
+    if (copieFinderEnCours(s)) return;
     const cle = MemoireTraites.cle(chemin, s);
-    if (this.options.memoire.connait(cle)) return;
+    if (this.options.memoire.connait(cle) || this.enCours.has(cle)) return;
+    const generation = this.generation;
+    this.enCours.add(cle);
+    try {
+      // d'abord confié à l'app, ensuite seulement noté (voir OptionsMemoire.avantEnregistrement)
+      await this.options.surFichier(chemin, s.size, prereglageId, s.mtimeMs);
+    } catch (e) {
+      journal.erreur(`surveillance : ${path.basename(chemin)} non pris en charge, il sera repris à son prochain changement ou au prochain démarrage`, e);
+      return;
+    } finally {
+      this.enCours.delete(cle);
+    }
     this.options.memoire.noter(cle);
+    if (generation !== this.generation) return;
     this.courant.traites++;
-    this.options.surFichier(chemin, s.size, this.courant.prereglageId);
     this.publier();
   }
 

@@ -1,7 +1,8 @@
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { developper, dossierDeSortie, ErreurConflit, nettoyerNom, nomDeSortie, Sorties, verifierEspace } from "./fichiers";
 
 const racine = fs.mkdtempSync(path.join(os.tmpdir(), "kit-fichiers-"));
@@ -63,6 +64,82 @@ describe("sorties", () => {
     expect(path.basename(deux)).toBe("f_R-3.wav");
     await expect(s.reserver(dossier, "f_R", ".wav", "ignorer")).rejects.toBeInstanceOf(ErreurConflit);
     expect(path.basename(await s.reserver(dossier, "f_R", ".wav", "remplacer"))).toBe("f_R.wav");
+  });
+
+  it("ne rend jamais le nom d'une source : SOURCE en « remplacer », suffixe sinon", async () => {
+    const s = new Sorties();
+    const source = creer("sources/Interview.wav");
+    const dossier = path.dirname(source);
+    await expect(s.reserver(dossier, "Interview", ".wav", "remplacer", [source])).rejects.toMatchObject({ code: "SOURCE" });
+    // même fichier à la casse et à la forme Unicode près, ou par un lien vers son dossier
+    await expect(s.reserver(dossier, "INTERVIEW", ".wav", "remplacer", [source])).rejects.toMatchObject({ code: "SOURCE" });
+    const lien = path.join(racine, "lien-sources");
+    fs.symlinkSync(dossier, lien);
+    await expect(s.reserver(lien, "Interview", ".wav", "remplacer", [source])).rejects.toMatchObject({ code: "SOURCE" });
+    expect(path.basename(await s.reserver(dossier, "Interview", ".wav", "suffixe", [source]))).toBe("Interview-2.wav");
+    await expect(s.reserver(dossier, "Interview", ".wav", "ignorer", [source])).rejects.toMatchObject({ code: "EXISTE" });
+    expect(fs.readFileSync(source, "utf8")).toBe("x");
+  });
+
+  it("deux réservations qui ne diffèrent que par la casse ou la forme Unicode prennent des noms distincts", async () => {
+    const s = new Sorties();
+    const dossier = path.join(racine, "casse");
+    const un = await s.reserver(dossier, "Interview", ".wav", "suffixe");
+    const deux = await s.reserver(dossier, "interview", ".wav", "suffixe");
+    expect(path.basename(un)).toBe("Interview.wav");
+    expect(path.basename(deux)).toBe("interview-2.wav");
+    expect(path.basename(await s.reserver(dossier, "INTERVIEW", ".wav", "remplacer"))).toBe("INTERVIEW-3.wav");
+    await s.reserver(dossier, "e\u0301t\u00e9", ".wav", "suffixe"); // « été », é décomposé puis composé
+    expect(path.basename(await s.reserver(dossier, "\u00e9t\u00e9", ".wav", "suffixe"))).toBe("\u00e9t\u00e9-2.wav");
+    expect(s.estProduit(path.join(dossier, "INTERVIEW.WAV"))).toBe(true);
+  });
+
+  it("finaliser() n'écrase pas un fichier apparu depuis la réservation (sauf « remplacer »)", async () => {
+    const dossier = path.join(racine, "apparu");
+    const ecrire = async (s: Sorties, politique: "suffixe" | "ignorer" | "remplacer") => {
+      const chemin = await s.reserver(dossier, politique, ".txt", politique);
+      const e = await s.preparer(chemin);
+      fs.writeFileSync(e.temporaire, "app");
+      fs.writeFileSync(chemin, "autre"); // une autre app écrit le même nom entre-temps
+      return { chemin, e };
+    };
+
+    const s = new Sorties();
+    const suffixe = await ecrire(s, "suffixe");
+    const final = await suffixe.e.finaliser();
+    expect(path.basename(final)).toBe("suffixe-2.txt");
+    expect(fs.readFileSync(suffixe.chemin, "utf8")).toBe("autre");
+    expect(fs.readFileSync(final, "utf8")).toBe("app");
+    expect(s.estProduit(final)).toBe(true);
+    expect(s.estProduit(suffixe.chemin)).toBe(false);
+
+    const ignorer = await ecrire(s, "ignorer");
+    await expect(ignorer.e.finaliser()).rejects.toMatchObject({ code: "EXISTE" });
+    await ignorer.e.abandonner();
+    expect(fs.readFileSync(ignorer.chemin, "utf8")).toBe("autre");
+
+    const remplacer = await ecrire(s, "remplacer");
+    expect(await remplacer.e.finaliser()).toBe(remplacer.chemin);
+    expect(fs.readFileSync(remplacer.chemin, "utf8")).toBe("app");
+    expect(fs.readdirSync(dossier).sort()).toEqual(["ignorer.txt", "remplacer.txt", "suffixe-2.txt", "suffixe.txt"]);
+  });
+
+  it("sans lien physique (exFAT, partage réseau), finaliser() vérifie puis renomme", async () => {
+    const lien = vi.spyOn(fsp, "link").mockRejectedValue(Object.assign(new Error("lien impossible"), { code: "ENOTSUP" }));
+    try {
+      const s = new Sorties();
+      const dossier = path.join(racine, "sans-lien");
+      const chemin = await s.reserver(dossier, "f", ".txt", "suffixe");
+      const e = await s.preparer(chemin);
+      fs.writeFileSync(e.temporaire, "app");
+      fs.writeFileSync(chemin, "autre");
+      expect(path.basename(await e.finaliser())).toBe("f-2.txt");
+      expect(lien).toHaveBeenCalled();
+      expect(fs.readdirSync(dossier).sort()).toEqual(["f-2.txt", "f.txt"]);
+      expect(fs.readFileSync(chemin, "utf8")).toBe("autre");
+    } finally {
+      lien.mockRestore();
+    }
   });
 
   it("écrit dans un temporaire caché puis renomme ; abandonner() ne laisse rien", async () => {

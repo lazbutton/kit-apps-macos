@@ -8,7 +8,7 @@ import type { Reglages } from "@app/commun/reglages";
 import { BINAIRES, EXTENSIONS, SCHEMA_PREREGLAGE, type ParametresPrereglage } from "@app/commun/traitement";
 import type { Refus } from "@briques/fichiers/commun/types";
 import { developper, estAccepte, nettoyerNom, Sorties } from "@briques/fichiers/main/fichiers";
-import type { BilanLot, EtatFile, Origine, Travail } from "@briques/file-de-travaux/commun/types";
+import { estFini, type BilanLot, type EtatFile, type Origine, type Travail } from "@briques/file-de-travaux/commun/types";
 import { FileTravaux, type DonneesFile, type StockageFile } from "@briques/file-de-travaux/main/travaux";
 import { creerOutils } from "@briques/outils-externes/main/binaires";
 import { GardienOutils } from "@briques/outils-externes/main/gardien";
@@ -167,16 +167,63 @@ export function creerServices(dossier: string, rappels: Rappels = {}, options: O
     return { ajoutes, refus };
   }
 
-  const memoire = new MemoireTraites(persister ? path.join(dossier, "surveillance.json") : null);
+  /** Attend que les travaux annulés de ce fichier se soient arrêtés (au plus `delai` ms). */
+  async function attendreArret(ids: readonly string[], delai = 10_000): Promise<void> {
+    const limite = Date.now() + delai;
+    const actif = () => file.lister().some((t) => ids.includes(t.id) && !estFini(t.etat));
+    while (actif() && Date.now() < limite) await new Promise((r) => setTimeout(r, 50));
+  }
+
+  /** Date de modification de la version confiée à chaque travail du dossier surveillé (ce lancement). */
+  const versionsConfiees = new Map<string, number>();
+
+  /**
+   * Fichier arrivé dans le dossier surveillé. Si une version précédente du même fichier attend ou tourne
+   * encore (copie réseau qui avait marqué une pause), elle est partielle : annulée, puis remplacée.
+   */
+  async function confierFichierSurveille(chemin: string, taille: number, prereglageId: string, modifieLe: number): Promise<void> {
+    const p = prereglages.lireOuPremier(prereglageId);
+    const precedents = file.lister().filter((t) => t.entree === chemin && t.origine === "surveillance" && !estFini(t.etat));
+    // Cette version est-elle déjà dans la file ? La taille seule ne suffit pas (ré-export de même durée, copie
+    // qui préalloue le fichier) : il faut la même date de modification. Un travail restauré au lancement
+    // (mémoire pas écrite avant un arrêt brutal) n'a pas la sienne : il a cette version s'il a été ajouté après.
+    const memeVersion = (t: Travail) => {
+      const confiee = versionsConfiees.get(t.id);
+      return t.taille === taille && (confiee !== undefined ? confiee === modifieLe : t.ajouteLe >= modifieLe);
+    };
+    if (precedents.some(memeVersion)) return;
+    const ids = precedents.map((t) => t.id);
+    if (ids.length) {
+      journal.info(`surveillance : ${path.basename(chemin)} a changé, la version précédente est annulée`);
+      for (const id of ids) {
+        file.annuler(id);
+        versionsConfiees.delete(id);
+      }
+      await attendreArret(ids);
+    }
+    const ajoute = file.ajouter({ entree: chemin, taille, prereglageId: p.id, prereglageNom: p.nom, origine: "surveillance" });
+    if (ajoute) versionsConfiees.set(ajoute.id, modifieLe);
+    // Refusé parce qu'une ancienne version tourne encore : non noté par la surveillance, repris plus tard.
+    // (Refusé parce que l'utilisateur l'a ajouté lui-même avec ce préréglage : déjà pris en charge.)
+    if (!ajoute && file.lister().some((t) => ids.includes(t.id) && !estFini(t.etat))) {
+      throw new ErreurApp(
+        `La version précédente de « ${path.basename(chemin)} » ne s'arrête pas : le fichier sera repris à son prochain changement ou au prochain lancement.`,
+        "SURVEILLANCE_VERSION",
+      );
+    }
+  }
+
+  // Ordre des écritures : travaux.json (file) avant surveillance.json (mémoire). Un arrêt brutal entre les
+  // deux fait au pire retraiter un fichier, jamais en perdre un (« déjà vu » mais absent de la file).
+  const memoire = new MemoireTraites(persister ? path.join(dossier, "surveillance.json") : null, {
+    avantEnregistrement: () => file.enregistrerMaintenant(),
+  });
   const surveillance = new Surveillance({
     accepte: (chemin) => estAccepte(chemin, EXTENSIONS),
     ignore: (chemin, racine) => estSortie(chemin, racine),
     stabiliteMs: () => r().surveillance.stabiliteS * 1000,
     scrutation: () => r().surveillance.scrutation,
-    surFichier: (chemin, taille, prereglageId) => {
-      const p = prereglages.lireOuPremier(prereglageId);
-      file.ajouter({ entree: chemin, taille, prereglageId: p.id, prereglageNom: p.nom, origine: "surveillance" });
-    },
+    surFichier: confierFichierSurveille,
     surEtat: (e) => {
       // mémorisé pour reprendre au prochain lancement
       etat.ecrire("surveillance", e.active && e.dossier && e.prereglageId ? { dossier: e.dossier, prereglageId: e.prereglageId } : null);
@@ -201,13 +248,14 @@ export function creerServices(dossier: string, rappels: Rappels = {}, options: O
 
   /** Fermeture : les travaux en cours sont arrêtés et gardés pour reprendre ; tout est écrit sur disque. */
   async function fermer(): Promise<void> {
+    // plus aucun fichier accepté pendant la fermeture
+    await surveillance.liberer();
     await file.fermer();
     pool?.fermer();
     gardien?.arreter();
     sorties.enregistrer(true);
-    memoire.enregistrer();
+    memoire.enregistrer(); // écrit aussi la file juste avant (avantEnregistrement)
     etat.enregistrer();
-    await surveillance.liberer();
   }
 
   // Plus de travaux simultanés : les travaux en attente démarrent sans attendre la fin d'un autre.

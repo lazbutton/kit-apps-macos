@@ -260,6 +260,103 @@ describe("file de travaux", () => {
     expect(g.lister().map((t) => t.entree)).toEqual(["/tmp/f3", "/tmp/f4"]);
   });
 
+  it("un lot plus grand que l'historique garde tous ses travaux jusqu'à sa fin : bilan exact, échecs relançables", async () => {
+    // 12 fichiers, historique de 5, les 3 premiers en erreur ; le dernier attend qu'on le libère
+    let liberer = () => {};
+    const bloque = new Promise<void>((r) => (liberer = r));
+    let echouer = true;
+    let executes = 0;
+    const bilans: BilanLot[] = [];
+    let erreursAuBilan = -1;
+    const stockage = stockageMemoire();
+    const f = file({
+      historique: () => 5,
+      stockage,
+      executer: async (ctx) => {
+        const n = Number(ctx.travail.entree.slice("/tmp/f".length));
+        if (n === 11) await bloque;
+        executes++;
+        if (echouer && n < 3) throw new ErreurApp("raté", "X");
+        return { sorties: [], controles: [] };
+      },
+      surFinDeLot: (b) => bilans.push(b),
+    });
+    for (let i = 0; i < 12; i++) f.ajouter(nouveau(i));
+    while (executes < 11) await attendre(5);
+    await attendre(5);
+
+    // en plein lot : rien n'a été élagué, le compteur compte tout le lot
+    expect(f.lister()).toHaveLength(12);
+    expect(f.etat().lot).toMatchObject({ total: 12, termines: 11 });
+    f.enregistrerMaintenant(); // l'app « plante » ici : le lot est gardé entier sur disque
+    expect(stockage.lire()?.travaux.filter((t) => t.etat === "erreur")).toHaveLength(3);
+    expect(stockage.lire()?.travaux).toHaveLength(12);
+
+    // au lancement suivant, l'historique réglé s'applique ; le travail interrompu reprend
+    const relancee = file({ historique: () => 5, executer: () => new Promise(() => {}), stockage });
+    expect(relancee.lister()).toHaveLength(6);
+    expect(relancee.lister().filter((t) => t.reprise)).toHaveLength(1);
+    relancee.annulerTout();
+
+    // les échecs du début sont retrouvés et relancés dans le lot en cours
+    echouer = false;
+    expect(f.relancerEchecs()).toBe(3);
+    liberer();
+    await f.attendreFin();
+    expect(bilans).toHaveLength(1);
+    expect(bilans[0]).toMatchObject({ total: 12, ok: 12, erreur: 0 });
+    // le lot fini rentre dans l'historique
+    expect(f.lister()).toHaveLength(5);
+
+    // sans relance : le bilan compte les erreurs du début, encore là quand il est donné
+    let echouerG = true;
+    const stockageG = stockageMemoire();
+    const g = file({
+      historique: () => 5,
+      stockage: stockageG,
+      executer: async (ctx) => {
+        if (echouerG && Number(ctx.travail.entree.slice("/tmp/f".length)) < 3) throw new ErreurApp("raté", "X");
+        return { sorties: [], controles: [] };
+      },
+      surFinDeLot: (b) => {
+        bilans.push(b);
+        erreursAuBilan = g.lister().filter((t) => t.etat === "erreur").length;
+      },
+    });
+    for (let i = 0; i < 12; i++) g.ajouter(nouveau(i));
+    await g.attendreFin();
+    expect(bilans[1]).toMatchObject({ total: 12, ok: 9, erreur: 3 });
+    expect(erreursAuBilan).toBe(3);
+    // le lot fini rentre dans l'historique, les erreurs en dernier : toujours là après la fin du lot
+    expect(g.lister().map((t) => t.entree)).toEqual(["/tmp/f0", "/tmp/f1", "/tmp/f2", "/tmp/f10", "/tmp/f11"]);
+    g.enregistrerMaintenant();
+    expect(stockageG.lire()?.travaux.filter((t) => t.etat === "erreur")).toHaveLength(3);
+    // et au lancement suivant
+    const relanceeG = file({ historique: () => 5, executer: () => new Promise(() => {}), stockage: stockageG });
+    expect(relanceeG.lister().filter((t) => t.etat === "erreur")).toHaveLength(3);
+    relanceeG.annulerTout();
+    echouerG = false;
+    expect(g.relancerEchecs()).toBe(3);
+    await g.attendreFin();
+    expect(bilans[2]).toMatchObject({ total: 3, ok: 3, erreur: 0 });
+    expect(g.lister()).toHaveLength(5);
+    expect(g.lister().filter((t) => t.etat === "erreur")).toHaveLength(0);
+  });
+
+  it("l'historique retire les erreurs en dernier, sans dépasser la limite", async () => {
+    // 6 fichiers, historique de 2, les 3 premiers en erreur : les 2 erreurs les plus récentes restent
+    const g = file({
+      historique: () => 2,
+      executer: async (ctx) => {
+        if (Number(ctx.travail.entree.slice("/tmp/f".length)) < 3) throw new ErreurApp("raté", "X");
+        return { sorties: [], controles: [] };
+      },
+    });
+    for (let i = 0; i < 6; i++) g.ajouter(nouveau(i));
+    await g.attendreFin();
+    expect(g.lister().map((t) => t.entree)).toEqual(["/tmp/f1", "/tmp/f2"]);
+  });
+
   it("garde la file sur disque : un arrêt brutal pendant un travail le fait reprendre au lancement", async () => {
     const stockage = stockageMemoire();
     const f = file({ executer: () => new Promise(() => {}), stockage });

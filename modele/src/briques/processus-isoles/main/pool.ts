@@ -187,10 +187,10 @@ export class PoolTravailleurs {
     const en = o.travail;
     try {
       let valeur: unknown;
-      const [a, b, c, d] = m.args as [string, string, string, never];
+      const [a, b, c, d, e] = m.args as [string, string, string, never, unknown];
       switch (m.methode) {
         case "reserver":
-          valeur = this.sorties.reserverSync(a, b, c, d);
+          valeur = this.sorties.reserverSync(a, b, c, d, Array.isArray(e) ? e.filter((x): x is string => typeof x === "string") : []);
           en?.reservations.add(valeur as string);
           break;
         case "liberer":

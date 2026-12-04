@@ -86,6 +86,45 @@ describe("processus de traitement isolés", () => {
     expect(noms).toEqual(["meme-2.txt", "meme.txt"]);
   });
 
+  it("la source n'est jamais rendue comme sortie : SOURCE en « remplacer », -2 en « suffixe »", async () => {
+    const source = path.join(racine, "sources", "piste.wav");
+    fs.mkdirSync(path.dirname(source), { recursive: true });
+    fs.writeFileSync(source, "source");
+    const { file, ajouter } = monter(async (ctx, _donnees, outils) => {
+      const politique = ctx.travail.entree.endsWith("remplacer") ? "remplacer" : "suffixe";
+      const chemin = await outils.sorties.reserver(path.dirname(source), "piste", ".wav", politique, [source]);
+      const e = await outils.sorties.preparer(chemin);
+      fs.writeFileSync(e.temporaire, "sortie");
+      return { sorties: [await e.finaliser()], controles: [], resume: "" };
+    });
+    const remplacer = ajouter("remplacer");
+    const suffixe = ajouter("suffixe");
+    await file.attendreFin();
+    expect(file.lire(remplacer.id)).toMatchObject({ etat: "erreur", codeErreur: "SOURCE" });
+    expect(path.basename(file.lire(suffixe.id)!.sorties[0])).toBe("piste-2.wav");
+    expect(fs.readFileSync(source, "utf8")).toBe("source");
+  });
+
+  it("finaliser() n'écrase pas un fichier apparu depuis la réservation : suffixe suivant ou EXISTE", async () => {
+    const dossier = path.join(racine, "apparu");
+    const { file, ajouter } = monter(async (ctx, _donnees, outils) => {
+      const politique = path.basename(ctx.travail.entree) as "suffixe" | "ignorer";
+      const chemin = await outils.sorties.reserver(dossier, politique, ".txt", politique);
+      const e = await outils.sorties.preparer(chemin);
+      ctx.siEchec(e.abandonner);
+      fs.writeFileSync(e.temporaire, "app");
+      fs.writeFileSync(chemin, "autre"); // une autre app écrit le même nom entre-temps
+      return { sorties: [await e.finaliser()], controles: [], resume: "" };
+    });
+    const suffixe = ajouter("suffixe");
+    const ignorer = ajouter("ignorer");
+    await file.attendreFin();
+    expect(path.basename(file.lire(suffixe.id)!.sorties[0])).toBe("suffixe-2.txt");
+    expect(file.lire(ignorer.id)).toMatchObject({ etat: "erreur", codeErreur: "EXISTE" });
+    expect(fs.readdirSync(dossier).sort()).toEqual(["ignorer.txt", "suffixe-2.txt", "suffixe.txt"]);
+    expect(fs.readFileSync(path.join(dossier, "suffixe.txt"), "utf8")).toBe("autre");
+  });
+
   it("arrêt brutal pendant un travail : erreur claire, temporaire supprimé, nom libéré, nouveau processus", async () => {
     let temporaire = "";
     const { file, procs, sorties, ajouter } = monter(async (ctx, _donnees, outils) => {

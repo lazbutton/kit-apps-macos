@@ -2,8 +2,9 @@
  * Fichiers d'entrée et de sortie.
  *  - developper() : transforme des fichiers et dossiers déposés en liste de fichiers acceptés (+ refus motivés).
  *  - cheminDeSortie() : dossier et nom d'une sortie selon les réglages (modèle {nom}_{etiquette}…).
- *  - Sorties : réservation d'un nom libre (suffixe -2, jamais d'écrasement silencieux), écriture dans un
- *    fichier temporaire caché puis renommage atomique ; la surveillance ignore tout ce que l'app produit.
+ *  - Sorties : réservation d'un nom libre (suffixe -2, jamais d'écrasement silencieux, jamais le nom d'une
+ *    source), écriture dans un fichier temporaire caché puis mise en place sans écraser (placerSortie) ;
+ *    la surveillance ignore tout ce que l'app produit.
  * La source n'est jamais modifiée.
  */
 import { randomBytes } from "node:crypto";
@@ -119,6 +120,34 @@ export function dossierDeSortie(entree: string, sortie: ReglagesSortie): string 
 
 const existe = (chemin: string) => fs.existsSync(chemin);
 
+/** Clé de comparaison de deux chemins : APFS (comme HFS+) ignore la casse et la forme Unicode des noms. */
+const cle = (chemin: string) => path.normalize(chemin).normalize("NFC").toLowerCase();
+
+/** Clés des sources d'un travail : leur chemin tel quel et, si elles existent, leur chemin réel (liens résolus). */
+function clesDesSources(sources: readonly string[]): Set<string> {
+  const cles = new Set<string>();
+  for (const s of sources) {
+    cles.add(cle(s));
+    try {
+      cles.add(cle(fs.realpathSync.native(s)));
+    } catch {
+      // source absente : son chemin suffit
+    }
+  }
+  return cles;
+}
+
+/** Vrai si `chemin` désigne l'une des sources (même nom à la casse près, ou même fichier par un lien). */
+function designeUneSource(chemin: string, sources: Set<string>): boolean {
+  if (!sources.size) return false;
+  if (sources.has(cle(chemin))) return true;
+  try {
+    return sources.has(cle(fs.realpathSync.native(chemin)));
+  } catch {
+    return false; // n'existe pas : ne peut pas être une source existante
+  }
+}
+
 export type PolitiqueConflit = ReglagesSortie["conflit"];
 
 export class ErreurConflit extends ErreurApp {
@@ -140,8 +169,11 @@ export interface EcritureSortie {
  * le processus de traitement isolé (brique processus-isoles, main/coeur.ts), qui délègue la réservation au principal.
  */
 export interface SortiesTraitement {
-  /** Réserve un chemin libre pour « dossier/base + extension » selon la politique de conflit. */
-  reserver(dossier: string, base: string, extension: string, politique: PolitiqueConflit): Promise<string>;
+  /**
+   * Réserve un chemin libre pour « dossier/base + extension » selon la politique de conflit. `sources` : les
+   * fichiers d'entrée du travail, jamais rendus (en « remplacer », ErreurApp `SOURCE`).
+   */
+  reserver(dossier: string, base: string, extension: string, politique: PolitiqueConflit, sources?: readonly string[]): Promise<string>;
   /** Prépare l'écriture : vérifie l'espace disque (si la taille est estimée) et donne un temporaire caché. */
   preparer(chemin: string, options?: { tailleEstimee?: number }): Promise<EcritureSortie>;
 }
@@ -174,13 +206,66 @@ export function cheminTemporaire(chemin: string): string {
 
 export const estTemporaire = (chemin: string): boolean => /^\..*\.partiel-[0-9a-f]{8}(\.[^.]+)?$/.test(path.basename(chemin));
 
+/** Erreurs de link() quand le système de fichiers ne connaît pas les liens physiques (exFAT, certains partages…). */
+const SANS_LIEN = new Set(["EPERM", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV", "EINVAL"]);
+
+/** Met `temporaire` sous le nom `chemin` sans jamais écraser : false si le nom est déjà pris. */
+async function placerSansEcraser(temporaire: string, chemin: string): Promise<boolean> {
+  try {
+    await fsp.link(temporaire, chemin); // atomique : échoue (EEXIST) si le nom est pris
+  } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === "EEXIST") return false;
+    if (!code || !SANS_LIEN.has(code)) throw e;
+    // pas de lien physique possible : vérifier puis renommer, au mieux
+    if (await fsp.lstat(chemin).then(() => true, () => false)) return false;
+    await fsp.rename(temporaire, chemin);
+    return true;
+  }
+  await fsp.unlink(temporaire).catch(() => {}); // le contenu est en place : un temporaire resté ici est caché
+  return true;
+}
+
+/**
+ * Donne à une sortie terminée (`temporaire`) son nom final et renvoie le chemin obtenu. Hors « remplacer »,
+ * n'écrase jamais un fichier apparu depuis la réservation (autre app, autre instance) : en « suffixe »,
+ * `autreNom(pris)` réserve le suffixe libre suivant (et libère `pris`) ; en « ignorer », ErreurConflit.
+ * Partagée par Sorties et par le processus de traitement isolé (brique processus-isoles).
+ */
+export async function placerSortie(
+  temporaire: string,
+  chemin: string,
+  politique: PolitiqueConflit,
+  autreNom: (pris: string) => Promise<string>,
+): Promise<string> {
+  if (politique === "remplacer") {
+    await fsp.rename(temporaire, chemin);
+    return chemin;
+  }
+  for (let essai = 1; ; essai++) {
+    if (await placerSansEcraser(temporaire, chemin)) return chemin;
+    if (politique === "ignorer" || essai >= 100) throw new ErreurConflit(chemin);
+    chemin = await autreNom(chemin);
+  }
+}
+
+interface Reservation {
+  dossier: string;
+  base: string;
+  extension: string;
+  politique: PolitiqueConflit;
+  sources: readonly string[];
+}
+
 /**
  * Registre des sorties (processus principal) : noms réservés par les travaux en cours (deux travaux
  * parallèles ne prennent jamais le même nom), chemins produits par l'app (ignorés par la surveillance) et
  * temporaires en cours d'écriture, notés sur disque pour être supprimés après un arrêt brutal.
  */
 export class Sorties implements SortiesTraitement {
-  private reserves = new Set<string>();
+  /** Par clé de chemin (casse et forme Unicode ignorées, comme APFS) : de quoi trouver un autre nom à finaliser(). */
+  private reserves = new Map<string, Reservation>();
+  /** Clés des chemins produits par l'app. */
   private produits = new Set<string>();
   private temporaires = new Set<string>();
   private minuterie: NodeJS.Timeout | undefined;
@@ -188,31 +273,42 @@ export class Sorties implements SortiesTraitement {
   /** `fichier` : où noter les temporaires en cours (userData/temporaires.json) ; rien n'est noté sans lui. */
   constructor(private fichier?: string) {}
 
-  reserverSync(dossier: string, base: string, extension: string, politique: PolitiqueConflit): string {
+  reserverSync(dossier: string, base: string, extension: string, politique: PolitiqueConflit, sources: readonly string[] = []): string {
     const candidat = (i: number) => path.join(dossier, `${base}${i > 1 ? `-${i}` : ""}${extension}`);
+    const interdits = clesDesSources(sources);
+    const estSource = (c: string) => designeUneSource(c, interdits);
+    const reserve = (c: string) => this.reserves.has(cle(c));
+    const pris = (c: string) => existe(c) || reserve(c) || estSource(c);
     let chemin = candidat(1);
-    if (politique === "ignorer" && (existe(chemin) || this.reserves.has(chemin))) throw new ErreurConflit(chemin);
-    if (politique === "suffixe" || this.reserves.has(chemin)) {
-      for (let i = 2; existe(chemin) || this.reserves.has(chemin); i++) chemin = candidat(i);
+    // Un fichier de l'utilisateur ne se modifie jamais en place : la sortie ne remplace pas sa source.
+    if (politique === "remplacer" && estSource(chemin)) {
+      throw new ErreurApp(
+        `La sortie remplacerait le fichier source « ${path.basename(chemin)} » : changez le modèle de nom ou l'emplacement des sorties.`,
+        "SOURCE",
+      );
     }
-    this.reserves.add(chemin);
-    this.produits.add(chemin);
+    if (politique === "ignorer" && pris(chemin)) throw new ErreurConflit(chemin);
+    if (politique === "suffixe" || reserve(chemin)) {
+      for (let i = 2; pris(chemin); i++) chemin = candidat(i);
+    }
+    this.reserves.set(cle(chemin), { dossier, base, extension, politique, sources: [...sources] });
+    this.produits.add(cle(chemin));
     return chemin;
   }
 
-  async reserver(dossier: string, base: string, extension: string, politique: PolitiqueConflit): Promise<string> {
-    return this.reserverSync(dossier, base, extension, politique);
+  async reserver(dossier: string, base: string, extension: string, politique: PolitiqueConflit, sources?: readonly string[]): Promise<string> {
+    return this.reserverSync(dossier, base, extension, politique, sources);
   }
 
   /** Libère une réservation ; `produit: false` quand rien n'a été écrit (le chemin n'est plus une sortie de l'app). */
   liberer(chemin: string, produit = true): void {
-    this.reserves.delete(chemin);
-    if (!produit) this.produits.delete(chemin);
+    this.reserves.delete(cle(chemin));
+    if (!produit) this.produits.delete(cle(chemin));
   }
 
   /** Vrai pour un chemin produit par l'app ou un fichier temporaire d'écriture. */
   estProduit(chemin: string): boolean {
-    return this.produits.has(chemin) || estTemporaire(chemin);
+    return this.produits.has(cle(chemin)) || estTemporaire(chemin);
   }
 
   /** À appeler avant de créer le temporaire : il est noté sur disque tout de suite. */
@@ -274,18 +370,26 @@ export class Sorties implements SortiesTraitement {
     if (options.tailleEstimee) await verifierEspace(dossier, options.tailleEstimee);
     const temporaire = cheminTemporaire(chemin);
     this.noterTemporaire(temporaire);
+    // Un chemin non réservé ne connaît pas sa politique : il n'écrase rien (« ignorer »).
+    const r = this.reserves.get(cle(chemin));
+    let actuel = chemin;
     return {
       temporaire,
       finaliser: async () => {
-        await fsp.rename(temporaire, chemin);
+        const final = await placerSortie(temporaire, actuel, r?.politique ?? "ignorer", async (pris) => {
+          if (!r) throw new ErreurConflit(pris);
+          actuel = this.reserverSync(r.dossier, r.base, r.extension, "suffixe", r.sources);
+          this.liberer(pris, false);
+          return actuel;
+        });
         this.oublierTemporaire(temporaire);
-        this.liberer(chemin);
-        return chemin;
+        this.liberer(final);
+        return final;
       },
       abandonner: async () => {
         await fsp.rm(temporaire, { force: true });
         this.oublierTemporaire(temporaire);
-        this.liberer(chemin, false);
+        this.liberer(actuel, false);
       },
     };
   }

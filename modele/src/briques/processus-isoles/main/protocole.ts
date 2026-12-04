@@ -16,7 +16,10 @@ export type VersTravailleur =
 /** Méthodes du contexte relayées vers la file du principal. */
 export type AppelContexte = "etape" | "progression" | "info" | "resume" | "journal" | "battement";
 
-/** Services du principal appelés par le traitement (réservation des noms, registre des temporaires). */
+/**
+ * Services du principal appelés par le traitement (réservation des noms, registre des temporaires).
+ * `reserver` : dossier, base, extension, politique, sources du travail (jamais rendues comme sortie).
+ */
 export type MethodeDistante = "reserver" | "liberer" | "noterTemporaire" | "oublierTemporaire";
 
 /** Processus de traitement → principal. */

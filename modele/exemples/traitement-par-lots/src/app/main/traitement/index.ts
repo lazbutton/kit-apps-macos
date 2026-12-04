@@ -92,7 +92,8 @@ export const traiter: FonctionTraitement = async (ctx, p, env) => {
     const dossier = dossierDeSortie(entree, reglagesSortie);
     const base = nomDeSortie(reglagesSortie.modele, { entree, etiquette: p.etiquette, prereglage: p.nom });
     const extension = path.extname(entree) + (s.format === "gzip" ? ".gz" : "");
-    const chemin = await env.sorties.reserver(dossier, base, extension, reglagesSortie.conflit);
+    // la source est donnée : jamais rendue comme sortie (« remplacer » → erreur SOURCE plutôt que l'écraser)
+    const chemin = await env.sorties.reserver(dossier, base, extension, reglagesSortie.conflit, [entree]);
     // l'archive ne dépasse guère la source : sa taille sert d'estimation pour vérifier l'espace libre
     const ecriture = await env.sorties.preparer(chemin, { tailleEstimee: avant.size });
     ctx.siEchec(ecriture.abandonner);
@@ -113,7 +114,7 @@ export const traiter: FonctionTraitement = async (ctx, p, env) => {
         signal,
       });
     }
-    const final = await ecriture.finaliser();
+    const final = await ecriture.finaliser(); // peut différer de `chemin` : nom pris entre-temps → suffixe suivant
     ctx.journal(`${libelle} écrite : ${path.basename(final)}`);
     // « Erreur » veut dire « rien exporté » : si la suite échoue, on retire ce qui a été produit.
     if (reglagesSortie.conflit !== "remplacer") ctx.siEchec(() => fsp.rm(final, { force: true }));
