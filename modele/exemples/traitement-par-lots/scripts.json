@@ -1,0 +1,4 @@
+{
+  "cli": "electron-vite build --logLevel warn && node out/main/cli.js",
+  "arret-brutal": "node outils/arret-brutal.mjs"
+}

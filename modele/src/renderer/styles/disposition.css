@@ -1,9 +1,19 @@
-/* Mise en page de la fenêtre (voir DESIGN.md § 3) : barre latérale, centre, panneau de droite. */
+/*
+ * Mise en page de la fenêtre (voir DESIGN.md § 3) : la barre latérale fait partie du cadre (fond profond) ;
+ * la zone principale et l'inspecteur sont des panneaux posés dessus, comme des fenêtres dans la fenêtre :
+ * marge très fine, coins arrondis, fin contour.
+ */
 
 .app {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   height: 100vh;
+  background: var(--fond-profond);
+  /* le cadre autour des panneaux déplace la fenêtre, comme une barre de titre ; pas ce qu'il contient */
+  -webkit-app-region: drag;
+}
+.app > * {
+  -webkit-app-region: no-drag;
 }
 
 /* ------------------------------------------------------------ barre latérale */
@@ -12,7 +22,6 @@
   flex-direction: column;
   width: var(--l-barre);
   min-height: 0;
-  border-right: 1px solid var(--bord-leger);
   background: var(--fond-profond);
 }
 .barre-tete {
@@ -41,22 +50,36 @@
   justify-content: flex-start;
 }
 
-/* ------------------------------------------------------------ centre */
-.centre {
+/* ------------------------------------------------------------ panneaux (zone principale, inspecteur) */
+.centre,
+.inspecteur {
   display: flex;
   flex-direction: column;
-  min-width: 0;
   min-height: 0;
+  margin: var(--marge-panneau) var(--marge-panneau) var(--marge-panneau) 0;
+  overflow: hidden;
+  border: 1px solid var(--bord-leger);
+  border-radius: var(--r-xl);
   background: var(--fond);
 }
+/* sans barre latérale, la zone principale a sa marge des deux côtés */
+.app.sans-barre .centre {
+  margin-left: var(--marge-panneau);
+}
+/* en-tête d'un panneau : plus bas que --h-entete de la marge du panneau, il reste aligné sur les feux */
 .entete {
   display: flex;
   align-items: center;
   gap: var(--e-6);
-  height: var(--h-entete);
+  height: calc(var(--h-entete) - 2 * var(--marge-panneau));
   flex: none;
   padding: 0 var(--e-6) 0 var(--e-7);
   border-bottom: 1px solid var(--bord-leger);
+}
+
+/* ------------------------------------------------------------ centre */
+.centre {
+  min-width: 0;
 }
 .app.sans-barre .centre .entete {
   padding-left: var(--l-feux);
@@ -85,7 +108,7 @@
   gap: var(--e-3);
 }
 
-/* en-tête du centre : ce qui arrivera aux fichiers ajoutés (préréglage, destination) */
+/* en-tête : un contexte (sélecteur de ce qui s'applique, précisions discrètes) */
 .contexte {
   display: flex;
   flex: 1;
@@ -93,7 +116,7 @@
   gap: var(--e-2);
   min-width: 0;
 }
-/* faute de place, la destination se réduit d'abord (jusqu'à son icône), le nom du préréglage reste */
+/* faute de place, la précision se réduit d'abord (jusqu'à son icône), le sélecteur reste */
 .selecteur {
   display: inline-flex;
   flex: 0 1 auto;
@@ -113,17 +136,17 @@
   background: var(--survol);
 }
 .selecteur > span,
-.destination > span {
+.info-entete > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .selecteur .ico,
-.destination .ico {
+.info-entete .ico {
   flex: none;
   color: var(--texte-discret);
 }
-.destination {
+.info-entete {
   display: inline-flex;
   flex: 0 100 auto;
   align-items: center;
@@ -138,20 +161,15 @@
   font-size: var(--t-sm);
   transition: background var(--d-rapide), color var(--d-rapide);
 }
-.destination:hover {
+.info-entete:hover {
   background: var(--survol);
   color: var(--texte-attenue);
 }
 
 /* ------------------------------------------------------------ inspecteur */
 .inspecteur {
-  display: flex;
-  flex-direction: column;
   width: var(--l-inspecteur);
   flex: none;
-  min-height: 0;
-  border-left: 1px solid var(--bord-leger);
-  background: var(--fond);
 }
 .inspecteur .entete {
   justify-content: space-between;
@@ -185,34 +203,63 @@
   padding: var(--e-6) var(--e-7);
 }
 
-/* ------------------------------------------------------------ catalogue des composants */
+/* ------------------------------------------------------------ catalogue des composants et des briques */
 .catalogue {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--e-7) var(--e-8) var(--e-8);
+  padding: 0 var(--e-8) var(--e-8);
 }
-.catalogue > section {
-  padding: var(--e-7) 0;
-}
-.catalogue > section + section {
-  border-top: 1px solid var(--bord-leger);
-}
-.catalogue > section > h2 {
-  margin-bottom: var(--e-6);
+.catalogue-groupe > h1 {
+  margin: var(--e-8) 0 var(--e-2);
   color: var(--texte-discret);
   font-size: var(--t-xs);
   font-weight: var(--g-moyen);
   letter-spacing: 0.02em;
+}
+.catalogue-groupe > section {
+  padding: var(--e-7) 0;
+  border-top: 1px solid var(--bord-leger);
+  scroll-margin-top: var(--e-4);
+}
+.catalogue-groupe > section > h2 {
+  font-size: var(--t-md);
+  font-weight: var(--g-moyen);
+}
+.catalogue-groupe > section > * + * {
+  margin-top: var(--e-6);
+}
+.catalogue-groupe > section > h2 + .catalogue-description {
+  margin-top: var(--e-2);
+}
+.catalogue-description {
+  max-width: 640px;
+  margin: 0;
+  color: var(--texte-attenue);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
+.catalogue-description .mono {
+  display: block;
+  margin-top: var(--e-1);
+  color: var(--texte-discret);
+  font-size: var(--t-xs);
+}
+.catalogue-groupe > section > h3 {
+  margin-top: var(--e-7);
+  color: var(--texte-discret);
+  font-size: var(--t-xs);
+  font-weight: var(--g-moyen);
+  letter-spacing: 0.02em;
+}
+.catalogue-groupe > section > h3 + * {
+  margin-top: var(--e-4);
 }
 .rangee {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--e-5);
-}
-.catalogue > section > :not(h2) + * {
-  margin-top: var(--e-6);
 }
 .colonne {
   display: flex;
@@ -226,9 +273,6 @@
   border-radius: var(--r-lg);
   background: var(--fond);
   box-shadow: inset 0 0 0 1px var(--bord-leger);
-}
-.encart .travaux {
-  padding: var(--e-4);
 }
 .catalogue .cadre {
   display: grid;
@@ -244,4 +288,10 @@
   flex-direction: column;
   gap: var(--e-2);
   width: 220px;
+}
+/* la barre latérale, montrée hors de la fenêtre */
+.catalogue .barre-exemple {
+  width: var(--l-barre);
+  padding: var(--e-5);
+  background: var(--fond-profond);
 }

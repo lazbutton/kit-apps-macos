@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
- * Contrôle du design system (DESIGN.md) — npm run design, code de sortie 1 en cas d'écart :
+ * Contrôle du design system (DESIGN.md) — npm run design, code de sortie 1 en cas d'écart. Il porte sur
+ * l'interface du cœur (src/renderer), celle des briques (src/briques/<brique>/renderer) et celle de l'app
+ * (src/app/renderer) :
  *  1. feuilles de style : couleurs, tailles de texte et durées uniquement par les jetons (jetons.css),
  *     chaque var(--…) définie, dimensions en px sur la grille de 2 px (0,5 / 1 / 1,5 / 3 px pour les traits) ;
  *  2. chaque jeton de jetons.css est documenté dans DESIGN.md ;
@@ -15,12 +17,14 @@ import path from "node:path";
 const racine = path.join(import.meta.dirname, "..");
 const dossierInterface = path.join(racine, "src", "renderer");
 const dossierStyles = path.join(dossierInterface, "styles");
+const dossierBriques = path.join(racine, "src", "briques");
 const ecarts = [];
 const signaler = (fichier, ligne, message) => ecarts.push(`${path.relative(racine, fichier)}:${ligne}  ${message}`);
 const lire = (f) => fs.readFileSync(f, "utf8");
 
 function fichiers(dossier, motif) {
   const sortie = [];
+  if (!fs.existsSync(dossier)) return sortie;
   for (const entree of fs.readdirSync(dossier, { withFileTypes: true })) {
     const chemin = path.join(dossier, entree.name);
     if (entree.isDirectory()) sortie.push(...fichiers(chemin, motif));
@@ -28,6 +32,14 @@ function fichiers(dossier, motif) {
   }
   return sortie;
 }
+
+// les interfaces vérifiées : le cœur, chaque brique, l'index des briques (catalogue) et l'app
+const briques = fs.existsSync(dossierBriques) ? fs.readdirSync(dossierBriques, { withFileTypes: true }).filter((e) => e.isDirectory()) : [];
+const interfaces = [dossierInterface, ...briques.map((b) => path.join(dossierBriques, b.name, "renderer")), path.join(racine, "src", "app", "renderer")];
+const dansInterfaces = (motif) => [
+  ...interfaces.flatMap((d) => fichiers(d, motif)),
+  ...(fs.existsSync(dossierBriques) ? fs.readdirSync(dossierBriques).filter((n) => motif.test(n)).map((n) => path.join(dossierBriques, n)) : []),
+];
 
 // ------------------------------------------------------------------ 1. feuilles de style
 const fichierJetons = path.join(dossierStyles, "jetons.css");
@@ -37,7 +49,7 @@ const definis = new Set([...jetons.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m
 const PROPRIETES_LOCALES = new Set(["--p", "--y", "--total", "--avance"]);
 const classesCss = new Set();
 
-for (const f of fichiers(dossierStyles, /\.css$/).filter((x) => x !== fichierJetons)) {
+for (const f of dansInterfaces(/\.css$/).filter((x) => x !== fichierJetons)) {
   const texte = lire(f).replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " "));
   for (const m of texte.matchAll(/([^{}]+)\{/g)) {
     for (const c of m[1].replace(/url\([^)]*\)/g, "").matchAll(/\.([a-zA-Z][\w-]*)/g)) classesCss.add(c[1]);
@@ -92,7 +104,7 @@ const ANGLAIS =
   /\b(Settings|Cancel|Save|Delete|Remove|Loading|Error|Warning|Submit|Close|Open|Add|Browse|Choose|Drop|Processing|Done|Failed|Queue|Waiting|Retry|Search|Show|Hide|Edit|New|Copy|Paste|Undo|Folder|Preset|Output|Input|Success|Watch|Clear)\b/;
 const classesUtilisees = new Set();
 
-for (const f of fichiers(dossierInterface, /\.tsx?$/)) {
+for (const f of dansInterfaces(/\.tsx?$/).filter((x) => !x.endsWith(".test.ts"))) {
   const jsx = f.endsWith(".tsx");
   const texte = lire(f);
   texte.split("\n").forEach((l, i) => {

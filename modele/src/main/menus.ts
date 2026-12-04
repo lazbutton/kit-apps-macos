@@ -1,13 +1,26 @@
-/** Barre de menus en français. Les actions propres à l'interface lui sont transmises (événement « menu »). */
+/**
+ * Barre de menus en français : les menus du cœur (app, Fichier, Édition, Présentation, Fenêtre, Aide) et
+ * ceux que l'app déclare (CrochetsApp.menus). Les actions sont transmises à l'interface (événement
+ * « menu ») : le cœur traite les siennes, l'app les autres (moduleApp.surAction).
+ */
 import { app, Menu, shell, type MenuItemConstructorOptions } from "electron";
-import type { ActionMenu } from "@commun/types";
+import type { EntreeMenu, MenusApp } from "./hote";
 import { emettre } from "./ipc";
 import { cheminJournal } from "./journal";
 
-export function installerMenus(options: { dev: boolean }): void {
+export function installerMenus(options: { dev: boolean; app?: MenusApp }): void {
   const nom = app.getName();
-  const action = (a: ActionMenu) => () => emettre("menu", a);
+  const m = options.app ?? {};
+  const action = (a: string) => () => emettre("menu", a);
   const sep: MenuItemConstructorOptions = { type: "separator" };
+  const convertir = (entrees: EntreeMenu[] = []): MenuItemConstructorOptions[] =>
+    entrees.map((e) => (e === "-" ? sep : { label: e.libelle, accelerator: e.raccourci, click: action(e.action) }));
+  const avecSeparateur = (entrees: MenuItemConstructorOptions[]) => (entrees.length ? [...entrees, sep] : []);
+
+  const panneaux: MenuItemConstructorOptions[] = [
+    ...(m.panneaux?.barre ? [{ label: "Barre latérale", accelerator: "Cmd+Ctrl+S", click: action("barre-laterale") }] : []),
+    ...(m.panneaux?.inspecteur ? [{ label: "Inspecteur", accelerator: "CmdOrCtrl+I", click: action("inspecteur") }] : []),
+  ];
 
   const modele: MenuItemConstructorOptions[] = [
     {
@@ -26,14 +39,7 @@ export function installerMenus(options: { dev: boolean }): void {
     },
     {
       label: "Fichier",
-      submenu: [
-        { label: "Ajouter des fichiers…", accelerator: "CmdOrCtrl+O", click: action("ajouter") },
-        { label: "Surveiller un dossier…", accelerator: "CmdOrCtrl+Shift+O", click: action("surveiller") },
-        sep,
-        { label: "Nouveau préréglage", accelerator: "CmdOrCtrl+N", click: action("nouveau-prereglage") },
-        sep,
-        { role: "close", label: "Fermer la fenêtre" },
-      ],
+      submenu: [...avecSeparateur(convertir(m.fichier)), { role: "close", label: "Fermer la fenêtre" }],
     },
     {
       label: "Édition",
@@ -47,32 +53,13 @@ export function installerMenus(options: { dev: boolean }): void {
         { role: "selectAll", label: "Tout sélectionner" },
       ],
     },
-    {
-      label: "Traitement",
-      submenu: [
-        { label: "Mettre en pause ou reprendre", accelerator: "CmdOrCtrl+P", click: action("pause") },
-        { label: "Relancer les échecs", accelerator: "CmdOrCtrl+Shift+R", click: action("relancer-echecs") },
-        { label: "Afficher les fichiers produits", accelerator: "CmdOrCtrl+Shift+F", click: action("sorties") },
-        sep,
-        { label: "Tout annuler", accelerator: "CmdOrCtrl+.", click: action("annuler-tout") },
-        { label: "Retirer les travaux terminés", accelerator: "CmdOrCtrl+K", click: action("nettoyer") },
-      ],
-    },
+    ...(m.menus ?? []).map((menu) => ({ label: menu.titre, submenu: convertir(menu.elements) })),
     {
       label: "Présentation",
       submenu: [
-        { label: "Tous les travaux", accelerator: "CmdOrCtrl+1", click: action("filtre:tous") },
-        { label: "En cours et en attente", accelerator: "CmdOrCtrl+2", click: action("filtre:actifs") },
-        { label: "Prêts", accelerator: "CmdOrCtrl+3", click: action("filtre:ok") },
-        { label: "À vérifier", accelerator: "CmdOrCtrl+4", click: action("filtre:attention") },
-        { label: "Erreurs", accelerator: "CmdOrCtrl+5", click: action("filtre:erreur") },
-        sep,
-        { label: "Barre latérale", accelerator: "Cmd+Ctrl+S", click: action("barre-laterale") },
-        { label: "Inspecteur", accelerator: "CmdOrCtrl+I", click: action("inspecteur") },
-        ...(options.dev
-          ? ([sep, { label: "Catalogue des composants", accelerator: "CmdOrCtrl+Shift+K", click: action("catalogue") }] as MenuItemConstructorOptions[])
-          : []),
-        sep,
+        ...avecSeparateur(convertir(m.presentation)),
+        ...avecSeparateur(panneaux),
+        ...(options.dev ? [{ label: "Catalogue des composants et des briques", accelerator: "CmdOrCtrl+Shift+K", click: action("catalogue") }, sep] : []),
         { role: "reload", label: "Recharger l'interface", accelerator: "CmdOrCtrl+Alt+R" },
         { role: "toggleDevTools", label: "Outils de développement", accelerator: "CmdOrCtrl+Alt+I" },
         sep,
@@ -92,7 +79,7 @@ export function installerMenus(options: { dev: boolean }): void {
           },
         },
         { label: "Ouvrir le dossier des données", click: () => void shell.openPath(app.getPath("userData")) },
-        { type: "separator" },
+        sep,
         { label: "Copier le diagnostic", click: action("diagnostic") },
       ],
     },

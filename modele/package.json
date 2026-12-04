@@ -21,8 +21,6 @@
     "design": "node outils/verifier-design.mjs",
     "verifier": "npm run types && npm run test && npm run design",
     "capture": "node outils/capture.mjs",
-    "arret-brutal": "node outils/arret-brutal.mjs",
-    "cli": "electron-vite build --logLevel warn && node out/main/cli.js",
     "paquet": "electron-vite build && electron-builder --mac dmg --arm64",
     "paquet:app": "electron-vite build && electron-builder --mac dir --arm64"
   },

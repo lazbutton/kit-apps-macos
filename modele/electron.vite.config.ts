@@ -1,9 +1,22 @@
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { defineConfig } from "electron-vite";
 import type { Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
-const alias = { "@commun": resolve("src/commun") };
+// Le cœur (@commun partagé, @principal, @interface), les briques prêtes à brancher (@briques) et ce qui est
+// propre à l'app (@app). Voir AGENTS.md, « Trois couches ».
+const alias = {
+  "@commun": resolve("src/commun"),
+  "@principal": resolve("src/main"),
+  "@interface": resolve("src/renderer"),
+  "@briques": resolve("src/briques"),
+  "@app": resolve("src/app"),
+};
+
+// L'app peut fournir un outil en ligne de commande (src/app/main/cli.ts, npm run cli).
+const entreesPrincipal: Record<string, string> = { index: resolve("src/main/index.ts") };
+if (existsSync(resolve("src/app/main/cli.ts"))) entreesPrincipal.cli = resolve("src/app/main/cli.ts");
 
 // En développement, Vite injecte des scripts et des styles en ligne (rechargement à chaud) : la CSP de
 // index.html est assouplie pour le serveur de dev seulement. L'app construite garde la CSP stricte.
@@ -27,10 +40,7 @@ export default defineConfig({
   main: {
     resolve: { alias },
     build: {
-      rollupOptions: {
-        // index : l'app ; cli : le traitement sans interface (npm run cli -- fichier)
-        input: { index: resolve("src/main/index.ts"), cli: resolve("src/main/cli.ts") },
-      },
+      rollupOptions: { input: entreesPrincipal },
     },
   },
   preload: {

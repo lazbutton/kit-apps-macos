@@ -1,23 +1,33 @@
 /**
- * Erreurs d'un travail : message utile en français, code stable (affiché dans le rapport, testé) et
- * caractère passager (la file retente alors automatiquement, voir travaux.ts).
+ * Erreurs de l'app : message utile en français, code stable (affiché, cité dans un diagnostic, testé) et
+ * caractère passager (une file de travaux retente alors automatiquement). expliquer() traduit les erreurs
+ * du système (ENOENT, EACCES, ENOSPC…) en phrases qui nomment le fichier et disent quoi faire.
  *
- *   throw new ErreurTravail("Le fichier n'est pas un enregistrement audio.", "FORMAT");
- *   throw new ErreurTravail("Serveur indisponible.", "RESEAU", { transitoire: true });
+ *   throw new ErreurApp("Le fichier n'est pas un enregistrement audio.", "FORMAT");
+ *   throw new ErreurApp("Serveur indisponible.", "RESEAU", { transitoire: true });
  */
 import path from "node:path";
 
-export class ErreurTravail extends Error {
+export class ErreurApp extends Error {
   readonly code: string;
   readonly transitoire: boolean;
 
   constructor(message: string, code: string, options: { transitoire?: boolean; cause?: unknown } = {}) {
     super(message, { cause: options.cause });
-    this.name = "ErreurTravail";
+    this.name = "ErreurApp";
     this.code = code;
     this.transitoire = options.transitoire ?? false;
   }
 }
+
+/** Erreur d'annulation (AbortError) : un travail arrêté par l'utilisateur n'est pas « en erreur ». */
+export function erreurAnnulation(): Error {
+  const e = new Error("Opération annulée");
+  e.name = "AbortError";
+  return e;
+}
+
+export const estAnnulation = (e: unknown): boolean => e instanceof Error && e.name === "AbortError";
 
 export interface Explication {
   message: string;
@@ -32,7 +42,7 @@ const PASSAGERS = new Set(["EBUSY", "EAGAIN", "EMFILE", "ENFILE", "ETIMEDOUT", "
 
 /** Transforme n'importe quelle erreur en message utile, code stable et caractère passager. */
 export function expliquer(e: unknown): Explication {
-  if (e instanceof ErreurTravail) return { message: e.message, code: e.code, transitoire: e.transitoire };
+  if (e instanceof ErreurApp) return { message: e.message, code: e.code, transitoire: e.transitoire };
   const err = e as NodeJS.ErrnoException & { transitoire?: boolean };
   const code = typeof err?.code === "string" ? err.code : "";
   const fichier = nomDe(err?.path ?? (err as { dest?: string } | undefined)?.dest);
@@ -89,7 +99,7 @@ export function serialiser(e: unknown): ErreurSerialisee {
 }
 
 export function deserialiser(s: ErreurSerialisee): Error {
-  if (s.nom === "ErreurTravail" && s.code) return new ErreurTravail(s.message, s.code, { transitoire: s.transitoire });
+  if (s.nom === "ErreurApp" && s.code) return new ErreurApp(s.message, s.code, { transitoire: s.transitoire });
   const e = new Error(s.message) as Error & { code?: string; transitoire?: boolean; path?: string };
   e.name = s.nom;
   if (s.code) e.code = s.code;

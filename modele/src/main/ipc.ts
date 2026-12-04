@@ -1,20 +1,24 @@
 /**
  * Canaux IPC typés par le contrat (src/commun/contrat.ts).
  *  - gerer(canal, fn) : répond { ok: true, …résultat } ou { ok: false, erreur } (message en français) ;
- *  - emettre(canal, donnee) : envoie un événement à toutes les fenêtres.
+ *  - emettre(canal, donnee) : envoie un événement à toutes les fenêtres ;
+ *  - gererDe<Requetes…>() et emettreDe<Evenements…>() : les mêmes, typés sur le contrat d'une brique.
  * Seules les pages de l'app peuvent appeler un canal (l'expéditeur est vérifié).
  */
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
-import type { CanalEvenement, CanalRequete, Evenements, Requetes } from "@commun/contrat";
-import type { Travail } from "@commun/types";
+import type { Evenements, FormeRequetes, Requetes } from "@commun/contrat";
 import { journal, messageErreur } from "./journal";
 
-type Gestionnaire<K extends CanalRequete> = (
-  evt: IpcMainInvokeEvent,
-  ...args: Parameters<Requetes[K]>
-) => ReturnType<Requetes[K]> | Promise<ReturnType<Requetes[K]>>;
+/** Inscrit le gestionnaire d'une requête ; TypeScript vérifie ses paramètres et son résultat. */
+export type Gerer<R extends FormeRequetes<R>> = <K extends keyof R & string>(
+  canal: K,
+  fn: (evt: IpcMainInvokeEvent, ...args: Parameters<R[K]>) => ReturnType<R[K]> | Promise<ReturnType<R[K]>>,
+) => void;
+
+/** Envoie un événement à l'interface. */
+export type Emettre<E> = <K extends keyof E & string>(canal: K, donnee: E[K]) => void;
 
 const racineInterface = pathToFileURL(path.join(__dirname, "../renderer")).href;
 
@@ -24,46 +28,33 @@ function expediteurAutorise(evt: IpcMainInvokeEvent): boolean {
   return (dev !== undefined && url.startsWith(dev)) || url.startsWith(racineInterface);
 }
 
-export function gerer<K extends CanalRequete>(canal: K, fn: Gestionnaire<K>): void {
+export const gerer: Gerer<Requetes> = (canal, fn) => {
   ipcMain.handle(canal, async (evt, ...args) => {
     if (!expediteurAutorise(evt)) {
       journal.attention(`appel refusé (${canal}) depuis ${evt.senderFrame?.url}`);
       return { ok: false, erreur: "Origine non autorisée." };
     }
     try {
-      const resultat = await fn(evt, ...(args as Parameters<Requetes[K]>));
+      const resultat = await (fn as (evt: IpcMainInvokeEvent, ...a: unknown[]) => unknown)(evt, ...args);
       return { ok: true, ...((resultat ?? {}) as object) };
     } catch (e) {
       journal.erreur(`canal ${canal}`, messageErreur(e));
       return { ok: false, erreur: messageErreur(e) };
     }
   });
-}
+};
 
-export function emettre<K extends CanalEvenement>(canal: K, donnee: Evenements[K]): void {
-  if (canal === "travaux:retires" || canal === "lot:termine") envoyerTravaux();
+export const emettre: Emettre<Evenements> = (canal, donnee) => {
   for (const f of BrowserWindow.getAllWindows()) {
     if (!f.isDestroyed() && !f.webContents.isDestroyed()) f.webContents.send(canal, donnee);
   }
-}
+};
 
-// Mises à jour de travaux regroupées : un seul message toutes les 50 ms, même pour des milliers de fichiers.
-const travauxModifies = new Map<string, Travail>();
-let minuterieTravaux: NodeJS.Timeout | undefined;
+/** gerer() typé sur le contrat d'une brique (qui ne figure dans le contrat complet qu'une fois branchée). */
+export const gererDe = <R extends FormeRequetes<R>>(): Gerer<R> => gerer as unknown as Gerer<R>;
 
-function envoyerTravaux(): void {
-  clearTimeout(minuterieTravaux);
-  minuterieTravaux = undefined;
-  if (!travauxModifies.size) return;
-  const lot = [...travauxModifies.values()];
-  travauxModifies.clear();
-  emettre("travaux:maj", lot);
-}
-
-export function emettreTravail(t: Travail): void {
-  travauxModifies.set(t.id, t);
-  minuterieTravaux ??= setTimeout(envoyerTravaux, 50);
-}
+/** emettre() typé sur les événements d'une brique. */
+export const emettreDe = <E>(): Emettre<E> => emettre as unknown as Emettre<E>;
 
 // Validation des arguments reçus de l'interface (ne jamais leur faire confiance).
 export function texte(v: unknown, nom: string, max = 4096): string {

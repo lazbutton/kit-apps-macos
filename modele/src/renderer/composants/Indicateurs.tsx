@@ -1,10 +1,13 @@
-/** Étiquettes, pastilles d'état, points et barres de progression. */
+/** Étiquettes, badges, pastilles de niveau, points et barres de progression. */
 import type { ReactNode } from "react";
-import { estActif, LIBELLES_ETATS, type EtatTravail, type Niveau } from "@commun/types";
+import type { Niveau } from "@commun/types";
 import { cx, pourcent } from "./cx";
 import { Icone, type NomIcone } from "./Icone";
 
 export type VarianteEtiquette = "neutre" | "ok" | "attention" | "erreur" | "info" | "accent";
+
+/** Ton d'un résultat : prêt (vert), à vérifier (jaune), erreur (rouge). Sans ton : neutre. */
+export type Ton = "ok" | "attention" | "erreur";
 
 export function Etiquette(props: { variante?: VarianteEtiquette; mono?: boolean; titre?: string; children: ReactNode }) {
   return (
@@ -14,47 +17,26 @@ export function Etiquette(props: { variante?: VarianteEtiquette; mono?: boolean;
   );
 }
 
-/** Variante d'étiquette et classe de couleur d'un état de travail. */
-export const VARIANTE_ETAT: Record<EtatTravail, VarianteEtiquette> = {
-  attente: "neutre",
-  analyse: "neutre",
-  traitement: "neutre",
-  verification: "neutre",
-  ok: "ok",
-  attention: "attention",
-  erreur: "erreur",
-  annule: "neutre",
-};
-
-const ICONES_ETATS: Partial<Record<EtatTravail, NomIcone>> = {
-  attente: "horloge",
-  ok: "ok",
-  attention: "attention",
-  erreur: "erreur",
-  annule: "annule",
-};
-
 /**
- * Badge rond de 28 px d'un travail : teinté par le résultat (prêt, à vérifier, erreur), anneau de
- * progression pendant le traitement (tournant quand la durée est inconnue). `nouvelEssai` : erreur
- * passagère, le travail attend sa nouvelle tentative.
+ * Badge rond de 28 px, en tête d'une ligne ou d'une fiche : une icône sur un fond teinté par le ton ; ou,
+ * pour une activité en cours (`actif`), un anneau de progression (`progression` de 0 à 1 ; absente ou
+ * null : l'anneau tourne, la durée est inconnue).
  */
-export function BadgeEtat({ etat, progression = null, nouvelEssai }: { etat: EtatTravail; progression?: number | null; nouvelEssai?: boolean }) {
-  if (estActif(etat)) {
-    const connue = etat === "traitement" && progression !== null;
+export function Badge(props: { icone?: NomIcone; ton?: Ton; actif?: boolean; progression?: number | null; titre?: string }) {
+  if (props.actif) {
+    const p = props.progression ?? null;
     return (
-      <span className={cx("badge-etat", "actif", !connue && "indetermine")} title={LIBELLES_ETATS[etat]}>
+      <span className={cx("badge", "actif", p === null && "indetermine")} title={props.titre}>
         <svg className="anneau" viewBox="0 0 28 28" aria-hidden="true">
           <circle className="piste" cx="14" cy="14" r="12" />
-          <circle className="arc" cx="14" cy="14" r="12" pathLength={100} style={connue ? { "--avance": String(Math.round(progression * 100)) } : undefined} />
+          <circle className="arc" cx="14" cy="14" r="12" pathLength={100} style={p === null ? undefined : { "--avance": String(Math.round(p * 100)) }} />
         </svg>
       </span>
     );
   }
-  const variante = nouvelEssai ? "attention" : VARIANTE_ETAT[etat];
   return (
-    <span className={cx("badge-etat", variante !== "neutre" && variante)} title={nouvelEssai ? "Nouvel essai" : LIBELLES_ETATS[etat]}>
-      <Icone nom={nouvelEssai ? "relancer" : (ICONES_ETATS[etat] ?? "horloge")} />
+    <span className={cx("badge", props.ton)} title={props.titre}>
+      {props.icone && <Icone nom={props.icone} />}
     </span>
   );
 }
@@ -70,14 +52,17 @@ export function PastilleNiveau({ niveau }: { niveau: Niveau }) {
   );
 }
 
-/** Point de 6 px : état d'une surveillance, d'une catégorie de travaux (`actif` : en cours). */
+/** Point de 6 px : état d'une surveillance, d'une catégorie (`actif` : en cours). */
 export const Point = ({ etat }: { etat?: "ok" | "attention" | "erreur" | "actif" }) => <span className={cx("point", etat)} />;
 
-/** Barre de 2 px : fraction de 0 à 1, ou null pour une attente sans durée connue. */
-export function Progression({ valeur, className }: { valeur: number | null; className?: string }) {
+/**
+ * Barre de progression : fraction de 0 à 1, ou null pour une attente sans durée connue. `epaisse` : 4 px
+ * (l'avancement d'un ensemble) ; `enPause` : barre grisée.
+ */
+export function Progression({ valeur, epaisse, enPause }: { valeur: number | null; epaisse?: boolean; enPause?: boolean }) {
   return (
     <div
-      className={cx("progression", valeur === null && "indeterminee", className)}
+      className={cx("progression", valeur === null && "indeterminee", epaisse && "epaisse", enPause && "en-pause")}
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}

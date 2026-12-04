@@ -16,9 +16,18 @@ export interface OptionsFenetre {
   requete?: Record<string, string>;
 }
 
+/** Taille par défaut et minimale : à adapter à l'app (une petite fenêtre d'outil, un grand espace de travail…). */
 const TAILLE = { largeur: 1240, hauteur: 780, minLargeur: 820, minHauteur: 560 };
 
-function positionValide(f: { x?: number; y?: number; largeur: number; hauteur: number }): boolean {
+interface Bornes {
+  x?: number;
+  y?: number;
+  largeur: number;
+  hauteur: number;
+  maximisee?: boolean;
+}
+
+function positionValide(f: Bornes): boolean {
   if (f.x === undefined || f.y === undefined) return false;
   const zone = screen.getDisplayMatching({ x: f.x, y: f.y, width: f.largeur, height: f.hauteur }).workArea;
   return f.x >= zone.x - 40 && f.y >= zone.y - 40 && f.x + 80 <= zone.x + zone.width && f.y + 80 <= zone.y + zone.height;
@@ -26,7 +35,7 @@ function positionValide(f: { x?: number; y?: number; largeur: number; hauteur: n
 
 export function creerFenetre(options: OptionsFenetre): BrowserWindow {
   const { etat, capture } = options;
-  const memo = capture ? undefined : etat.lire().fenetre;
+  const memo = capture ? undefined : etat.lire<Bornes>("fenetre");
   const largeur = capture?.largeur ?? Math.max(TAILLE.minLargeur, memo?.largeur ?? TAILLE.largeur);
   const hauteur = capture?.hauteur ?? Math.max(TAILLE.minHauteur, memo?.hauteur ?? TAILLE.hauteur);
 
@@ -37,10 +46,11 @@ export function creerFenetre(options: OptionsFenetre): BrowserWindow {
     minWidth: TAILLE.minLargeur,
     minHeight: TAILLE.minHauteur,
     show: false,
-    backgroundColor: "#161616",
+    backgroundColor: "#080808",
     title: app.getName(),
     titleBarStyle: "hiddenInset",
-    trafficLightPosition: { x: 18, y: 18 },
+    // centrés dans la bande de --h-entete (60 px) : 30 − 8, les boutons des feux mesurant 16 px de haut
+    trafficLightPosition: { x: 18, y: 22 },
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,
@@ -63,9 +73,7 @@ export function creerFenetre(options: OptionsFenetre): BrowserWindow {
     const memoriser = () => {
       if (fenetre.isDestroyed() || fenetre.isMinimized() || fenetre.isFullScreen()) return;
       const b = fenetre.getNormalBounds();
-      etat.modifier((e) => {
-        e.fenetre = { x: b.x, y: b.y, largeur: b.width, hauteur: b.height, maximisee: fenetre.isMaximized() };
-      });
+      etat.ecrire("fenetre", { x: b.x, y: b.y, largeur: b.width, hauteur: b.height, maximisee: fenetre.isMaximized() } satisfies Bornes);
     };
     fenetre.on("resize", memoriser);
     fenetre.on("move", memoriser);

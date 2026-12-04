@@ -1,36 +1,34 @@
 /**
- * État de l'app entre deux lancements (userData/etat.json) : position de la fenêtre, dossier surveillé.
- * Ce ne sont pas des réglages : l'utilisateur ne les édite pas, l'app s'en souvient.
+ * Mémoire de l'app entre deux lancements (userData/etat.json) : position de la fenêtre, dossier surveillé,
+ * dernier écran ouvert… Ce ne sont pas des réglages : l'utilisateur ne les édite pas, l'app s'en souvient.
+ * Chaque partie de l'app a sa clé (« fenetre », « surveillance »…).
  */
 import { ecrireJson, lireJson } from "./stockage";
 
-export interface EtatApp {
-  fenetre?: { x?: number; y?: number; largeur: number; hauteur: number; maximisee?: boolean };
-  surveillance?: { dossier: string; prereglageId: string } | null;
-}
-
 export class MagasinEtat {
-  private etat: EtatApp;
+  private etat: Record<string, unknown>;
   private minuterie: NodeJS.Timeout | undefined;
 
-  constructor(private fichier: string) {
-    const brut = lireJson(fichier);
-    this.etat = typeof brut === "object" && brut !== null ? (brut as EtatApp) : {};
+  /** `fichier` : null pour une mémoire qui ne quitte pas la mémoire vive (outil en ligne de commande, tests). */
+  constructor(private fichier: string | null) {
+    const brut = fichier ? lireJson(fichier) : undefined;
+    this.etat = typeof brut === "object" && brut !== null && !Array.isArray(brut) ? (brut as Record<string, unknown>) : {};
   }
 
-  lire(): EtatApp {
-    return this.etat;
+  lire<T>(cle: string): T | undefined {
+    return this.etat[cle] as T | undefined;
   }
 
-  /** Modifie l'état ; l'écriture est regroupée (une fois par demi-seconde au plus). */
-  modifier(fn: (e: EtatApp) => void): void {
-    fn(this.etat);
+  /** Change une clé ; l'écriture sur disque est regroupée (une fois par demi-seconde au plus). */
+  ecrire(cle: string, valeur: unknown): void {
+    if (valeur === undefined) delete this.etat[cle];
+    else this.etat[cle] = valeur;
     this.minuterie ??= setTimeout(() => this.enregistrer(), 500);
   }
 
   enregistrer(): void {
     clearTimeout(this.minuterie);
     this.minuterie = undefined;
-    ecrireJson(this.fichier, this.etat);
+    if (this.fichier) ecrireJson(this.fichier, this.etat);
   }
 }

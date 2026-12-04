@@ -3,10 +3,16 @@
     "composite": true,
     "outDir": ".tsbuild/node",
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": [
+      "ES2023"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "types": ["node", "vite/client", "electron-vite/node"],
+    "types": [
+      "node",
+      "vite/client",
+      "electron-vite/node"
+    ],
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
@@ -16,7 +22,31 @@
     "resolveJsonModule": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "paths": { "@commun/*": ["./src/commun/*"] }
+    "paths": {
+      "@commun/*": [
+        "./src/commun/*"
+      ],
+      "@briques/*": [
+        "./src/briques/*"
+      ],
+      "@app/*": [
+        "./src/app/*"
+      ],
+      "@principal/*": [
+        "./src/main/*"
+      ]
+    }
   },
-  "include": ["electron.vite.config.ts", "vitest.config.mts", "src/main/**/*", "src/preload/**/*", "src/commun/**/*"]
+  "include": [
+    "electron.vite.config.ts",
+    "vitest.config.mts",
+    "src/main/**/*",
+    "src/preload/**/*",
+    "src/commun/**/*",
+    "src/briques/*.ts",
+    "src/briques/*/main/**/*",
+    "src/briques/*/commun/**/*",
+    "src/app/main/**/*",
+    "src/app/commun/**/*"
+  ]
 }

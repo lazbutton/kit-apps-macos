@@ -40,14 +40,36 @@ textarea {
   letter-spacing: inherit;
 }
 
-button {
-  cursor: default;
-}
-
 input,
 textarea,
 .selectionnable {
   user-select: text;
+}
+
+/*
+ * Curseur : la flèche par défaut, comme dans une app Mac ; la main sur tout ce qui se clique (boutons,
+ * listes déroulantes, sections repliables, interrupteurs, curseurs, et tout élément marqué .cliquable :
+ * élément de liste, ligne) ; la barre de texte sur ce qui se saisit ou se sélectionne ; la flèche de
+ * nouveau sur ce qui est désactivé. Les zones de déplacement de la fenêtre gardent la flèche.
+ */
+button,
+select,
+summary,
+a[href],
+input:is([type="checkbox"], [type="radio"], [type="range"]),
+.cliquable {
+  cursor: pointer;
+}
+
+input:not([type="checkbox"], [type="radio"], [type="range"], [type="button"]),
+textarea,
+.selectionnable {
+  cursor: text;
+}
+
+:is(button, select, input, textarea, summary):disabled,
+[aria-disabled="true"] {
+  cursor: default;
 }
 
 ::selection {

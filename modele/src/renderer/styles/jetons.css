@@ -84,11 +84,15 @@
   --h-champ: 28px;
   --h-bouton: 28px;
   --h-ligne: 32px;
-  --h-entete: 52px;
+  /* bande des feux tricolores : en-tête de la barre latérale ; celui d'un panneau = cette bande moins deux marges */
+  --h-entete: 60px;
   --l-barre: 232px;
   --l-inspecteur: 360px;
   --l-inspecteur-etroit: 300px;
   --l-feux: 80px;
+  /* marge des panneaux posés sur le cadre (zone principale, inspecteur) : des fenêtres dans la fenêtre.
+     Hors de la grille de 2 px : choisie à l'œil, ne pas l'arrondir. */
+  --marge-panneau: 9px;
   --l-dialogue: 560px;
   --l-toast: 340px;
 

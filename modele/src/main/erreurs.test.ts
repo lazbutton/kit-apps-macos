@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deserialiser, ErreurTravail, expliquer, serialiser } from "./erreurs";
+import { deserialiser, ErreurApp, expliquer, serialiser } from "./erreurs";
 
 const errno = (code: string, chemin?: string) => Object.assign(new Error(code), { code, path: chemin });
 
@@ -15,13 +15,13 @@ describe("erreurs", () => {
   it("repère les erreurs passagères (volume réseau, fichier occupé)", () => {
     for (const code of ["EBUSY", "ETIMEDOUT", "ECONNRESET", "ESTALE", "EIO"]) expect(expliquer(errno(code)).transitoire).toBe(true);
     for (const code of ["ENOENT", "EACCES", "ENOSPC"]) expect(expliquer(errno(code)).transitoire).toBe(false);
-    expect(expliquer(new ErreurTravail("x", "RESEAU", { transitoire: true }))).toEqual({ message: "x", code: "RESEAU", transitoire: true });
+    expect(expliquer(new ErreurApp("x", "RESEAU", { transitoire: true }))).toEqual({ message: "x", code: "RESEAU", transitoire: true });
     expect(expliquer(new Error("tout autre chose"))).toEqual({ message: "tout autre chose", code: "ERREUR", transitoire: false });
   });
 
   it("une erreur traverse la frontière entre processus sans perdre son code", () => {
-    const e = deserialiser(structuredClone(serialiser(new ErreurTravail("Espace insuffisant", "ESPACE"))));
-    expect(e).toBeInstanceOf(ErreurTravail);
+    const e = deserialiser(structuredClone(serialiser(new ErreurApp("Espace insuffisant", "ESPACE"))));
+    expect(e).toBeInstanceOf(ErreurApp);
     expect(expliquer(e)).toMatchObject({ message: "Espace insuffisant", code: "ESPACE" });
     const sys = deserialiser(structuredClone(serialiser(errno("EBUSY"))));
     expect(expliquer(sys)).toMatchObject({ code: "EBUSY", transitoire: true });

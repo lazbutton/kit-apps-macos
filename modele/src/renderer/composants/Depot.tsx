@@ -51,3 +51,6 @@ export function Depot(props: { onFichiers: (chemins: string[]) => void; message:
     </div>
   );
 }
+
+/** Cadre en pointillés qui invite à déposer, autour de l'accueil d'une zone de dépôt vide. */
+export const CadreDepot = ({ children }: { children: ReactNode }) => <div className="zone-depot">{children}</div>;

@@ -3,11 +3,17 @@
     "composite": true,
     "outDir": ".tsbuild/web",
     "target": "ES2023",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "types": ["vite/client"],
+    "types": [
+      "vite/client"
+    ],
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
@@ -15,8 +21,31 @@
     "isolatedModules": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,
-    "paths": { "@commun/*": ["./src/commun/*"] }
+    "paths": {
+      "@commun/*": [
+        "./src/commun/*"
+      ],
+      "@briques/*": [
+        "./src/briques/*"
+      ],
+      "@app/*": [
+        "./src/app/*"
+      ],
+      "@interface/*": [
+        "./src/renderer/*"
+      ]
+    }
   },
-  "include": ["src/renderer/**/*", "src/commun/**/*"],
-  "exclude": ["src/**/*.test.ts"]
+  "include": [
+    "src/renderer/**/*",
+    "src/commun/**/*",
+    "src/briques/*.tsx",
+    "src/briques/*/renderer/**/*",
+    "src/briques/*/commun/**/*",
+    "src/app/renderer/**/*",
+    "src/app/commun/**/*"
+  ],
+  "exclude": [
+    "src/**/*.test.ts"
+  ]
 }

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SCHEMA_REGLAGES } from "./reglages";
+import { SCHEMA_REGLAGES } from "@app/commun/reglages";
 import { fusionner, valeurParDefaut, valider, verifierSchema, type SchemaObjet } from "./schema";
-import { SCHEMA_PREREGLAGE } from "./traitement";
 
 const SCHEMA = {
   type: "objet",
@@ -56,9 +55,8 @@ describe("schéma", () => {
     expect(fusionner(base, { a: { c: 3 }, l: [9] })).toEqual({ a: { b: 1, c: 3 }, l: [9] });
   });
 
-  it("les schémas du kit sont cohérents (défauts valides)", () => {
+  it("le schéma des réglages de l'app est cohérent (défauts valides)", () => {
     expect(verifierSchema(SCHEMA_REGLAGES)).toEqual([]);
-    expect(verifierSchema(SCHEMA_PREREGLAGE)).toEqual([]);
     expect(valider(SCHEMA_REGLAGES, valeurParDefaut(SCHEMA_REGLAGES)).erreurs).toEqual([]);
   });
 });

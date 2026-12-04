@@ -132,6 +132,14 @@ const ICONES = {
   ),
   onde: i16(<path d="M2 7V9M4.5 5V11M7 2.5V13.5M9.5 4.5V11.5M12 6V10M14.5 7.25V8.75" />),
   journal: i16(<path d="M3.5 1.5H12.5V14.5H3.5V1.5ZM5.5 4.5H10.5M5.5 7H10.5M5.5 9.5H8.5" />),
+  maison: i16(<path d="M1.5 7.5L8 2L14.5 7.5M3.5 6V13.5H6.5V9.5H9.5V13.5H12.5V6" />),
+  briques: i16(
+    <>
+      <rect x="4.5" y="2.5" width="7" height="5" rx="1" />
+      <rect x="1.5" y="8.5" width="6" height="5" rx="1" />
+      <rect x="8.5" y="8.5" width="6" height="5" rx="1" />
+    </>,
+  ),
 } satisfies Record<string, { boite: number; corps: ReactNode }>;
 
 export type NomIcone = keyof typeof ICONES;

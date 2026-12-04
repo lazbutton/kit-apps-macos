@@ -8,17 +8,27 @@
  */
 import { useId, type ReactNode } from "react";
 import { defautActif, valider, type Schema, type SchemaListe, type SchemaObjet } from "@commun/schema";
-import type { EtatBinaire } from "@commun/types";
 import { Bouton, BoutonIcone } from "./Boutons";
 import { Champ, ChampChemin, ChampChoix, ChampNombre, ChampTexte, Interrupteur } from "./Champs";
 import { GroupeChamps, Section } from "./Section";
 
 type Objet = Record<string, unknown>;
 
+/**
+ * Où un outil externe a été trouvé (brique outils-externes) : affiché sous le champ de son chemin, celui
+ * qui porte `binaire: "<nom>"` dans le schéma.
+ */
+export interface EtatOutil {
+  nom: string;
+  chemin: string | null;
+  origine: "reglage" | "embarque" | "systeme" | null;
+  erreur?: string;
+}
+
 interface Contexte {
   lectureSeule: boolean;
   mise: "inspecteur" | "dialogue";
-  binaires?: EtatBinaire[];
+  outils?: readonly EtatOutil[];
   cle: string;
 }
 
@@ -36,11 +46,11 @@ export function FormulaireSchema(props: {
   lectureSeule?: boolean;
   entete?: ReactNode;
   titreEntete?: string;
-  binaires?: EtatBinaire[];
+  outils?: readonly EtatOutil[];
   /** Contenu ajouté à la fin d'une section, par clé (ex. un aperçu qui suit les valeurs saisies). */
   apres?: Partial<Record<string, ReactNode>>;
 }) {
-  const ctx: Contexte = { lectureSeule: !!props.lectureSeule, mise: props.mise, binaires: props.binaires, cle: props.cle };
+  const ctx: Contexte = { lectureSeule: !!props.lectureSeule, mise: props.mise, outils: props.outils, cle: props.cle };
   const champs = visibles(props.schema, props.valeur);
   const feuilles = champs.filter(([, s]) => estFeuille(s));
   const blocs = champs.filter(([, s]) => !estFeuille(s));
@@ -148,7 +158,7 @@ function Liste(props: { schema: SchemaListe; valeur: unknown; onChange: (v: unkn
   );
 }
 
-const ORIGINES: Record<NonNullable<EtatBinaire["origine"]>, string> = {
+const ORIGINES: Record<NonNullable<EtatOutil["origine"]>, string> = {
   reglage: "Chemin choisi",
   embarque: "Embarqué dans l'app",
   systeme: "Trouvé sur le système",
@@ -208,7 +218,7 @@ function ChampSchema(props: { schema: Schema; valeur: unknown; onChange: (v: unk
       );
       break;
     case "chemin": {
-      const etat = s.binaire ? ctx.binaires?.find((b) => b.nom === s.binaire) : undefined;
+      const etat = s.binaire ? ctx.outils?.find((b) => b.nom === s.binaire) : undefined;
       if (etat?.chemin) aide = `${ORIGINES[etat.origine!]} : ${etat.chemin}`;
       else if (etat?.erreur) erreur = etat.erreur;
       controle = (

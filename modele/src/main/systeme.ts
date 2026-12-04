@@ -1,13 +1,11 @@
-/** Intégration macOS : notification de fin de lot, pastille et barre de progression du Dock, menu contextuel. */
+/** Intégration macOS : notification, pastille et barre de progression du Dock, menu contextuel natif. */
 import { app, BrowserWindow, Menu, Notification, type MenuItemConstructorOptions } from "electron";
-import { texteBilan } from "@commun/rapport";
-import type { BilanLot, ElementMenu } from "@commun/types";
+import type { ElementMenu } from "@commun/types";
 
-/** Notification macOS, seulement si la fenêtre n'est pas au premier plan (sinon l'interface affiche un toast). */
-export function notifierFinDeLot(bilan: BilanLot, fenetre: BrowserWindow | null): void {
+/** Notification macOS, seulement si la fenêtre n'est pas au premier plan (sinon l'interface le montre). */
+export function notifier(titre: string, corps: string, fenetre: BrowserWindow | null): void {
   if (!Notification.isSupported() || fenetre?.isFocused()) return;
-  const titre = bilan.erreur ? "Lot terminé avec des erreurs" : bilan.attention ? "Lot terminé : à vérifier" : "Lot terminé";
-  const n = new Notification({ title: titre, body: texteBilan(bilan), silent: false });
+  const n = new Notification({ title: titre, body: corps, silent: false });
   n.on("click", () => {
     if (fenetre && !fenetre.isDestroyed()) {
       fenetre.show();
@@ -17,9 +15,9 @@ export function notifierFinDeLot(bilan: BilanLot, fenetre: BrowserWindow | null)
   n.show();
 }
 
-/** Nombre de travaux restants sur l'icône du Dock, avancement du lot dans sa barre. */
-export function majDock(restants: number, avancement: number | null, fenetre: BrowserWindow | null): void {
-  app.dock?.setBadge(restants > 0 ? String(restants) : "");
+/** Pastille de l'icône du Dock (« 3 », vide : aucune) et avancement dans sa barre (null : aucune barre). */
+export function majDock(pastille: string, avancement: number | null, fenetre: BrowserWindow | null): void {
+  app.dock?.setBadge(pastille);
   if (fenetre && !fenetre.isDestroyed()) fenetre.setProgressBar(avancement === null ? -1 : Math.max(0.01, avancement));
 }
 

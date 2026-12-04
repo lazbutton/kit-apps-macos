@@ -1,69 +1,38 @@
 /**
- * Contrat entre l'interface et le processus principal : la seule liste des canaux IPC.
+ * Contrat IPC : les canaux entre l'interface et le processus principal, la seule porte entre eux.
+ * Il réunit les canaux du cœur (ci-dessous) et ceux de l'app, qui comprennent ceux des briques qu'elle
+ * branche (src/app/commun/contrat.ts). Le pont (src/preload) refuse tout canal absent du contrat.
  *
- * Ajouter un canal :
- *  1. déclarer sa signature dans Requetes (interface → principal) ou Evenements (principal → interface),
- *     et l'ajouter dans REQUETES / EVENEMENTS (TypeScript signale l'oubli) ;
- *  2. l'implémenter dans src/main/canaux.ts avec gerer("domaine:action", …) ;
- *  3. l'appeler dans l'interface : appeler("domaine:action", …) (src/renderer/api.ts).
- * Le pont (src/preload) n'a pas à changer.
+ * Une brique déclare son propre contrat (src/briques/<brique>/commun/contrat.ts) et l'utilise avec
+ * gererDe / emettreDe dans le principal, appelerDe / ecouterDe dans l'interface : elle se compile et se
+ * teste même quand aucune app ne la branche.
+ *
+ * Ajouter un canal à l'app : sa signature dans RequetesApp (ou EvenementsApp) et son nom dans REQUETES_APP
+ * (ou EVENEMENTS_APP) de src/app/commun/contrat.ts ; gerer(…) dans src/app/main ; appeler(…) dans
+ * l'interface.
  */
+import { EVENEMENTS_APP, REQUETES_APP, type EvenementsApp, type RequetesApp } from "@app/commun/contrat";
+import type { Reglages } from "@app/commun/reglages";
 import type { Partiel } from "./schema";
-import type { Prereglage } from "./prereglage";
-import type { Reglages } from "./reglages";
-import type {
-  ActionMenu,
-  BilanLot,
-  ElementMenu,
-  EtatBinaire,
-  EtatFile,
-  EtatSecret,
-  EtatSurveillance,
-  InfosApp,
-  Refus,
-  Travail,
-} from "./types";
+import type { ActionMenu, ElementMenu, InfosApp } from "./types";
 
-/** Requêtes : interface → principal. Le principal répond { ok: true, …résultat } ou { ok: false, erreur }. */
-export interface Requetes {
+/** Forme d'un ensemble de requêtes : canal → (arguments) → résultat. */
+// any : la seule façon d'accepter toutes les signatures de fonction dans une contrainte
+export type FormeRequetes<R> = { [K in keyof R]: (...args: any[]) => unknown };
+
+/** Réponse d'une requête telle que l'interface la reçoit : { ok: true, …résultat } ou { ok: false, erreur }. */
+export type Reponse<T> = (T extends void ? { ok: true } : T & { ok: true }) | { ok: false; erreur: string };
+export type Succes<T> = Extract<Reponse<T>, { ok: true }>;
+
+/** Requêtes du cœur : interface → principal. */
+export interface RequetesCoeur {
   "app:infos": () => { infos: InfosApp };
-  /** L'interface est prête à recevoir les fichiers ouverts depuis le Finder ou le Dock. */
+  /** L'interface est prête : le principal lui transmet les fichiers ouverts entre-temps. */
   "app:pret": () => void;
-  /** Texte de diagnostic (versions, réglages sans secret, outils, file, fin du journal) pour un signalement. */
+  /** Texte de diagnostic (versions, réglages, état de l'app, fin du journal) pour un signalement. */
   "app:diagnostic": () => { texte: string };
-
-  "reglages:lire": () => { reglages: Reglages; secrets: Record<string, EtatSecret> };
+  "reglages:lire": () => { reglages: Reglages };
   "reglages:ecrire": (maj: Partiel<Reglages>) => { reglages: Reglages };
-  "secret:enregistrer": (nom: string, valeur: string) => { secrets: Record<string, EtatSecret> };
-  "secret:effacer": (nom: string) => { secrets: Record<string, EtatSecret> };
-  "binaires:etat": () => { binaires: EtatBinaire[] };
-
-  "prereglages:lister": () => { prereglages: Prereglage[] };
-  "prereglages:enregistrer": (prereglage: Prereglage) => { prereglage: Prereglage };
-  "prereglages:dupliquer": (id: string) => { prereglage: Prereglage };
-  "prereglages:supprimer": (id: string) => void;
-
-  "travaux:lister": () => { travaux: Travail[]; etat: EtatFile };
-  /** Fichiers ou dossiers (parcourus) à traiter avec un préréglage. */
-  "travaux:ajouter": (chemins: string[], prereglageId: string) => { ajoutes: string[]; refus: Refus[] };
-  "travaux:annuler": (id: string) => void;
-  "travaux:annulerTout": () => void;
-  /** Relance un travail terminé à sa place, éventuellement avec un autre préréglage. */
-  "travaux:relancer": (id: string, prereglageId?: string) => void;
-  /** Relance tous les travaux en erreur. */
-  "travaux:relancerEchecs": () => { nombre: number };
-  /** Fait passer des travaux en attente avant les autres. */
-  "travaux:prioriser": (ids: string[]) => void;
-  "travaux:retirer": (ids: string[]) => void;
-  /** Retire de la liste les travaux terminés. */
-  "travaux:nettoyer": () => void;
-  /** Pause : aucun travail ne démarre (ceux en cours vont au bout). */
-  "file:pause": (pause: boolean) => { etat: EtatFile };
-
-  "surveillance:etat": () => { etat: EtatSurveillance };
-  "surveillance:demarrer": (dossier: string, prereglageId: string, options: { existants: "traiter" | "ignorer" }) => { etat: EtatSurveillance };
-  "surveillance:arreter": () => { etat: EtatSurveillance };
-
   "dialogue:choisir": (options: { nature: "fichiers" | "dossier" | "fichier"; titre?: string }) => { chemins: string[] };
   "systeme:montrer": (chemin: string) => void;
   "systeme:apercu": (chemin: string) => void;
@@ -73,26 +42,47 @@ export interface Requetes {
   "journal:montrer": () => void;
 }
 
-/** Événements : principal → interface. */
-export interface Evenements {
-  /** Travaux modifiés, regroupés (au plus une vingtaine d'envois par seconde). */
-  "travaux:maj": Travail[];
-  "file:etat": EtatFile;
-  "travaux:retires": string[];
-  "lot:termine": BilanLot;
-  "surveillance:etat": EtatSurveillance;
-  "prereglages:maj": Prereglage[];
+/** Événements du cœur : principal → interface. */
+export interface EvenementsCoeur {
   "reglages:maj": Reglages;
+  /** Fichiers ouverts depuis le Finder ou déposés sur l'icône du Dock. */
   "fichiers:ouverts": string[];
+  /** Action de la barre de menus. */
   menu: ActionMenu;
 }
 
-export type CanalRequete = keyof Requetes;
-export type CanalEvenement = keyof Evenements;
+export const REQUETES_COEUR = {
+  "app:infos": true,
+  "app:pret": true,
+  "app:diagnostic": true,
+  "reglages:lire": true,
+  "reglages:ecrire": true,
+  "dialogue:choisir": true,
+  "systeme:montrer": true,
+  "systeme:apercu": true,
+  "systeme:copier": true,
+  "systeme:lien": true,
+  "systeme:menu": true,
+  "journal:montrer": true,
+} as const satisfies Record<keyof RequetesCoeur, true>;
 
-/** Résultat d'une requête tel que l'interface le reçoit. */
-export type Reponse<T> = (T extends void ? { ok: true } : T & { ok: true }) | { ok: false; erreur: string };
+export const EVENEMENTS_COEUR = {
+  "reglages:maj": true,
+  "fichiers:ouverts": true,
+  menu: true,
+} as const satisfies Record<keyof EvenementsCoeur, true>;
+
+/** Le contrat complet : le cœur, l'app et les briques qu'elle branche. */
+export interface Requetes extends RequetesCoeur, RequetesApp {}
+export interface Evenements extends EvenementsCoeur, EvenementsApp {}
+
+export type CanalRequete = keyof Requetes & string;
+export type CanalEvenement = keyof Evenements & string;
 export type ReponseDe<K extends CanalRequete> = Reponse<ReturnType<Requetes[K]>>;
+
+/** Canaux autorisés par le pont. */
+export const REQUETES: Record<CanalRequete, true> = { ...REQUETES_COEUR, ...REQUETES_APP };
+export const EVENEMENTS: Record<CanalEvenement, true> = { ...EVENEMENTS_COEUR, ...EVENEMENTS_APP };
 
 /** API exposée par le pont sous window.api. */
 export interface Api {
@@ -101,51 +91,3 @@ export interface Api {
   /** Chemin d'un fichier déposé (webUtils.getPathForFile : File.path n'existe plus). */
   cheminDe(fichier: File): string;
 }
-
-/** Listes des canaux autorisés (le pont refuse les autres). */
-export const REQUETES = {
-  "app:infos": true,
-  "app:pret": true,
-  "app:diagnostic": true,
-  "reglages:lire": true,
-  "reglages:ecrire": true,
-  "secret:enregistrer": true,
-  "secret:effacer": true,
-  "binaires:etat": true,
-  "prereglages:lister": true,
-  "prereglages:enregistrer": true,
-  "prereglages:dupliquer": true,
-  "prereglages:supprimer": true,
-  "travaux:lister": true,
-  "travaux:ajouter": true,
-  "travaux:annuler": true,
-  "travaux:annulerTout": true,
-  "travaux:relancer": true,
-  "travaux:relancerEchecs": true,
-  "travaux:prioriser": true,
-  "travaux:retirer": true,
-  "travaux:nettoyer": true,
-  "file:pause": true,
-  "surveillance:etat": true,
-  "surveillance:demarrer": true,
-  "surveillance:arreter": true,
-  "dialogue:choisir": true,
-  "systeme:montrer": true,
-  "systeme:apercu": true,
-  "systeme:copier": true,
-  "systeme:lien": true,
-  "systeme:menu": true,
-  "journal:montrer": true,
-} as const satisfies Record<CanalRequete, true>;
-
-export const EVENEMENTS = {
-  "travaux:maj": true,
-  "file:etat": true,
-  "travaux:retires": true,
-  "lot:termine": true,
-  "surveillance:etat": true,
-  "prereglages:maj": true,
-  "reglages:maj": true,
-  "fichiers:ouverts": true,
-  menu: true,
-} as const satisfies Record<CanalEvenement, true>;
