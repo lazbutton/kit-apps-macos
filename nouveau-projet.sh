@@ -2,11 +2,11 @@
 # Crée un nouveau projet à partir du kit : app macOS Electron + TypeScript + React (style opencode), vierge,
 # avec son cœur (fenêtre, menus, réglages, sécurité, design system), ses briques prêtes à brancher et le
 # guide pour les IA. Avec --exemple, l'app part d'un exemple complet au lieu d'être vierge.
-#   ~/Desktop/kit/nouveau-projet.sh "Mon Projet"                          → ~/Desktop/mon-projet
-#   ~/Desktop/kit/nouveau-projet.sh "Mon Projet" ~/Code/projet            dossier au choix
-#   ~/Desktop/kit/nouveau-projet.sh "Antenne" --spec ~/Desktop/spec.md   copie la spécification dans docs/SPEC.md
-#   ~/Desktop/kit/nouveau-projet.sh "Lots" --exemple traitement-par-lots  part de l'exemple (modele/exemples/)
-#   --sans-installation : ni npm install ni contrôles (plus rapide, hors ligne)
+#   ./nouveau-projet.sh "Mon Projet"                          → ~/Desktop/mon-projet
+#   ./nouveau-projet.sh "Mon Projet" ~/Code/projet            dossier au choix
+#   ./nouveau-projet.sh "Antenne" --spec ~/Desktop/spec.md   copie la spécification dans docs/SPEC.md
+#   ./nouveau-projet.sh "Sons" --exemple bibliotheque-audio  part d'un exemple (modele/exemples/)
+#   --sans-installation : ni npm install, ni contrôles, ni icône (plus rapide, hors ligne)
 set -euo pipefail
 
 moi="$0"
@@ -83,6 +83,8 @@ git init -q
 if (( installer )); then
   npm install --no-audit --no-fund --loglevel=error
   npm run -s verifier
+  # une première icône (l'initiale de l'app sur la forme macOS), à retoucher : build/LISEZMOI.md
+  [[ -f build/icon.png ]] || node outils/icone.mjs --modele >/dev/null || echo "Icône non produite : npm run icone -- --modele" >&2
 fi
 git add -A
 git commit -q -m "Projet créé avec le kit${exemple:+ (exemple $exemple)}"

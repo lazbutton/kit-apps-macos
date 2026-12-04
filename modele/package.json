@@ -22,7 +22,9 @@
     "verifier": "npm run types && npm run test && npm run design",
     "capture": "node outils/capture.mjs",
     "paquet": "electron-vite build && electron-builder --mac dmg --arm64",
-    "paquet:app": "electron-vite build && electron-builder --mac dir --arm64"
+    "paquet:app": "electron-vite build && electron-builder --mac dir --arm64",
+    "icone": "node outils/icone.mjs",
+    "installer": "node outils/installer.mjs"
   },
   "dependencies": {},
   "devDependencies": {
