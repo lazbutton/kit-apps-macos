@@ -3,10 +3,10 @@
 À lire avant toute modification. {{NOM}} est une app de bureau macOS (Electron, TypeScript, React, construite par electron-vite), sombre et minimaliste dans le style graphique d'opencode, créée avec le kit. Le kit lui donne trois couches :
 
 - **le cœur** : fenêtre, menus, réglages, canaux IPC sécurisés, journal, diagnostic, cycle de vie, design system et catalogue des composants. Il est le même pour toutes les apps ;
-- **les briques** (`src/briques/`) : des fonctionnalités complètes et testées, prêtes à brancher — file de travaux, préréglages, fichiers, outils externes, processus isolés, dossier surveillé, secrets ;
+- **les briques** (`src/briques/`) : des fonctionnalités complètes et testées, prêtes à brancher — file de travaux, préréglages, fichiers, outils externes, processus isolés, dossier surveillé, secrets, aperçus de fichiers, écoute audio ;
 - **l'app** (`src/app/`) : ce qui est propre à {{NOM}}. **Vierge au départ** : construire l'app, c'est l'écrire ici en composant les composants du cœur et les briques utiles.
 
-Si `docs/SPEC.md` existe, c'est la spécification du projet. Ce guide et [`DESIGN.md`](DESIGN.md) font foi sur la pile, la structure et le style : signaler un écart avec la spécification plutôt que le trancher en silence. Pour s'inspirer : [`exemples/traitement-par-lots`](exemples/traitement-par-lots/LISEZMOI.md), une app complète qui branche six briques.
+Si `docs/SPEC.md` existe, c'est la spécification du projet. Ce guide et [`DESIGN.md`](DESIGN.md) font foi sur la pile, la structure et le style : signaler un écart avec la spécification plutôt que le trancher en silence. Pour s'inspirer, deux apps complètes (voir « Partir d'un exemple ») : [`exemples/traitement-par-lots`](exemples/traitement-par-lots/LISEZMOI.md) et [`exemples/bibliotheque-audio`](exemples/bibliotheque-audio/LISEZMOI.md).
 
 ## Règles absolues
 
@@ -41,13 +41,22 @@ Le cœur appelle l'app par quatre points de contact, tous dans `src/app/` :
 
 ## Construire l'app (la première chose à faire)
 
-1. **Comprendre** : lire `docs/SPEC.md` ; choisir le gabarit d'écran (DESIGN.md § 3) et les briques utiles (tableau ci-dessous, puis leur `LISEZMOI.md`). Ouvrir le catalogue (Présentation › Catalogue des composants et des briques, ⇧⌘K) pour voir ce qui existe.
+1. **Comprendre** : lire `docs/SPEC.md` ; choisir le gabarit d'écran (DESIGN.md § 3) et les briques utiles (tableau ci-dessous, puis leur `LISEZMOI.md`). Ouvrir le catalogue (Présentation › Catalogue des composants et des briques, ⇧⌘K, ou `npm run capture -- /tmp/c.png --catalogue`) pour voir ce qui existe. **Si l'app ressemble à un exemple, partir de lui** (ci-dessous) plutôt que de l'app vierge.
 2. **Données et canaux** : les types partagés dans `src/app/commun/` ; les canaux dans `src/app/commun/contrat.ts` ; les services dans `src/app/main/` (logique pure, **sans Electron** : testable par vitest), assemblés dans `creerApp`, qui inscrit les gestionnaires (`ctx.gerer`) et branche les canaux des briques.
 3. **Interface** : `App` compose `Disposition` (barre latérale, `Principal`, inspecteur) ; l'état dans des magasins (`creerMagasin`, `useMagasin`) de `src/app/renderer/etat.ts`, chargés et abonnés par `moduleApp.charger` / `moduleApp.brancher` ; les vues dans `src/app/renderer/vues/`.
 4. **Réglages, menus, Dock** : `SCHEMA_REGLAGES` ; les menus de l'app et ses panneaux dans `creerApp` → `menus`, leurs actions dans `moduleApp.surAction` ; ce que fait l'app (`activite` : pastille et barre du Dock, veille, confirmation pour quitter).
 5. **Catalogue et tests** : les vues de l'app dans `moduleApp.catalogue` (avec des données factices) ; des tests `*.test.ts` à côté des services ; des captures regardées.
 
-L'app vierge (`src/app/`) montre la forme minimale ; l'exemple montre une app réelle, fichier par fichier.
+L'app vierge (`src/app/`) montre la forme minimale ; les exemples montrent une app réelle, fichier par fichier.
+
+### Partir d'un exemple
+
+| Exemple | Pour une app qui… | Briques |
+|---|---|---|
+| [`traitement-par-lots`](exemples/traitement-par-lots/LISEZMOI.md) | transforme des fichiers sans surveillance : file, préréglages, dossier surveillé, rapport | file-de-travaux, prereglages, fichiers, outils-externes, processus-isoles, surveillance |
+| [`bibliotheque-audio`](exemples/bibliotheque-audio/LISEZMOI.md) | suit des dossiers et montre ce qu'elle y trouve : liste au clavier, recherche, fiche, préécoute avec forme d'onde (bibliothèque de sons, de projets, de photos…) | apercus, ecoute, outils-externes |
+
+À la création : `nouveau-projet.sh "Nom" --exemple <nom>`. Dans un projet déjà créé (les exemples y sont copiés, noms déjà remplacés) : `rm -rf src/app && cp -R exemples/<nom>/src/app src/app`, plus ses `ressources/` et `outils/` s'il en a, et les scripts de son `scripts.json` dans `package.json` ; puis `npm run verifier`. Ensuite, renommer et retailler : ce qui porte ⚠ est propre à l'exemple.
 
 ## Les briques
 
@@ -60,6 +69,8 @@ L'app vierge (`src/app/`) montre la forme minimale ; l'exemple montre une app r�
 | [`processus-isoles`](src/briques/processus-isoles/LISEZMOI.md) | chaque traitement dans un processus à part (`utilityProcess`) : un plantage n'atteint pas l'app | file-de-travaux, fichiers, outils-externes |
 | [`surveillance`](src/briques/surveillance/LISEZMOI.md) | dossier surveillé : fichier stable, une seule fois, volumes réseau, reprise après déconnexion et au lancement | prereglages |
 | [`secrets`](src/briques/secrets/LISEZMOI.md) | clés d'API chiffrées par le trousseau, saisies dans les réglages, jamais renvoyées en clair | — |
+| [`apercus`](src/briques/apercus/LISEZMOI.md) | montrer à l'interface des fichiers du disque (image, son, vidéo) par des adresses `apercu://`, seulement ceux que l'app connaît ; plages d'octets, conversion à la volée | — |
+| [`ecoute`](src/briques/ecoute/LISEZMOI.md) | préécouter des sons : lecteur (Espace, ← →), forme d'onde gardée sur disque, formats refusés par Chromium convertis (afconvert), anneau d'écoute ; barre du lecteur | apercus, outils-externes |
 
 **Brancher une brique** (son `LISEZMOI.md` donne le code exact) :
 
@@ -76,7 +87,7 @@ Une brique s'adresse à ses propres canaux avec `gererDe<RequetesBrique>()` / `e
 |---|---|
 | `src/commun/contrat.ts` | contrat IPC du cœur (`app:*`, `reglages:*`, `dialogue:choisir`, `systeme:*`, `journal:montrer` ; événements `reglages:maj`, `fichiers:ouverts`, `menu`), réuni avec celui de l'app |
 | `src/commun/schema.ts` | petit système de schémas : défauts, validation (messages en français), types déduits (`Valeur<typeof S>`), formulaires |
-| `src/commun/format.ts` | nombres, tailles, durées à la française (`−13,9`, `12 Mo`, `32:07`, `~3 min`), `pluriel()`, `cheminCourt()`, `typo()` |
+| `src/commun/format.ts` | nombres, tailles, durées, dates à la française (`−13,9`, `12 Mo`, `32:07`, `~3 min`, `il y a 5 h` avec `depuis()`), `pluriel()`, `cheminCourt()`, `typo()` |
 | `src/commun/types.ts` | `InfosApp`, `ElementMenu`, `Niveau` |
 | `src/main/index.ts` | cycle de vie : instance unique, fenêtre, menus, fichiers ouverts (Finder, Dock), veille, filets de sécurité, fermeture en deux temps ; appelle `creerApp` |
 | `src/main/hote.ts` | `ContexteApp` (ce que l'app reçoit) et `CrochetsApp` (ce qu'elle rend) |
@@ -87,10 +98,10 @@ Une brique s'adresse à ses propres canaux avec `gererDe<RequetesBrique>()` / `e
 | `src/renderer/Racine.tsx`, `hote.ts` | racine de l'interface : charge le cœur et l'app, actions de menu du cœur, catalogue, réglages, toasts ; `ModuleApp` |
 | `src/renderer/api.ts` | `appeler()` (erreur affichée en toast, `null`), `ecouter()`, `useEvenement()`, `appelerDe()`, `ecouterDe()` |
 | `src/renderer/etat/` | `magasin.ts` (`creerMagasin`, `creerMagasinMemorise`, `useMagasin`), `coeur.ts` (infos, réglages, vue, panneaux, `ouvrirReglages()`), `toasts.ts` (`toast()`) |
-| `src/renderer/composants/` | composants du design system (DESIGN.md § 4), dont la mise en page (`Disposition.tsx`) |
+| `src/renderer/composants/` | composants du design system (DESIGN.md § 4) : mise en page (`Disposition.tsx`), listes au clavier (`Lignes.tsx`), recherche, fiche (`Fiche.tsx` : en-tête renommable, `ListeInfos`), chiffres clés, forme d'onde, touches (`Touche.tsx`)… |
 | `src/renderer/vues/` | `Catalogue.tsx` (composants, gabarits, briques, vues de l'app), `DialogueReglages.tsx` |
 | `src/renderer/styles/` | `jetons.css` (valeurs), `base.css`, `composants.css`, `disposition.css` ; une brique ou l'app ajoutent leur feuille à côté de leurs composants |
-| `outils/` | `capture.mjs`, `verifier-design.mjs` |
+| `outils/` | `capture.mjs`, `verifier-design.mjs`, `icone.mjs` (build/icon.svg → icon.png), `installer.mjs` (l'app dans /Applications) |
 | `exemples/` | apps complètes, non compilées ici, pour s'inspirer (`nouveau-projet.sh --exemple` en part) |
 
 ## Le contrat entre le cœur et l'app
@@ -122,9 +133,11 @@ npm run capture -- /tmp/c.png --demo           # … en démonstration
 npm run capture -- /tmp/c.png --catalogue      # … du catalogue des composants et des briques
 npm run capture -- /tmp/c.png --script 'document.querySelector(".liste li")?.click()'   # … après un script
 npm run paquet               # dist/{{NOM}}-<version>-arm64.dmg (paquet:app : l'app seule, plus rapide)
+npm run icone                # build/icon.svg → build/icon.png (-- --modele : un modèle à retoucher)
+npm run installer            # construit, quitte proprement l'app ouverte, la remplace dans /Applications, la relance (-- --dock)
 ```
 
-Options de capture : `--attente ms`, `--taille LxH`, `--sans-build`. `KIT_DONNEES=dossier` impose le dossier de données (même pour une capture).
+Options de capture : `--attente ms`, `--taille LxH`, `--sans-build`. `KIT_DONNEES=dossier` impose le dossier de données (même pour une capture). Le `--script` s'exécute dès que la page est chargée, souvent avant les données : l'envelopper dans `setTimeout(() => …, 300)`, et viser les éléments par leurs classes (`document.querySelectorAll(".lignes .ligne")[1]?.click()`).
 
 ## Recettes
 
@@ -138,6 +151,14 @@ Options de capture : `--attente ms`, `--taille LxH`, `--sans-build`. `KIT_DONNEE
 - **Ajouter un composant** : s'il sert à d'autres apps, dans `src/renderer/composants/` (classes dans `composants.css`, jetons seulement ; ligne dans DESIGN.md § 4 ; exemple dans `vues/Catalogue.tsx`) ; sinon dans `src/app/renderer/` (exemple dans `moduleApp.catalogue`).
 - **Ouvrir des fichiers** : `appeler("dialogue:choisir", { nature: "fichiers" })` ; un dépôt : `<Depot onFichiers={…}>` ; le Finder et le Dock : `moduleApp.surFichiersOuverts` (et `CFBundleDocumentTypes` dans `electron-builder.yml`).
 - **Un travail long** (traitement, import, calcul) : brique `file-de-travaux` (et `processus-isoles` si le travail peut planter ou bloquer) ; sinon au moins `ctx.signalerActivite()` + `activite().enCours` pour que quitter demande confirmation.
+- **Une liste au clavier** : `<ListeLignes etiquette="Notes" elements={…} cle={(x) => x.id} choisi={id} onChoisir={…} onActiver={…} onEspace={…} onMenu={…} rendu={(x) => <Ligne debut={<Badge …/>} titre=… detail=… fin={depuis(x.modifie)} />} />` (↑ ↓, Entrée ou double-clic, Espace, clic droit ; la ligne choisie reste visible) ; `ChampRecherche` dans les outils de `Principal` (⌘F par une action de menu) ; recherche sans accents et tri dans un magasin (voir `exemples/bibliotheque-audio/src/app/renderer/etat.ts`).
+- **Une fiche dans l'inspecteur** : `EnTeteFiche` (titre, détail, `onRenommer` pour renommer sur place), `Chiffres` (trois valeurs clés), une rangée de `Bouton`, des `Section` avec `ListeInfos`.
+- **Montrer ou faire entendre un fichier du disque** : brique `apercus` (adresse `apercu://` donnée par le principal, `connu()` pour ne servir que ce que l'app a trouvé), et `ecoute` pour le son (lecteur, forme d'onde).
+- **Ouvrir un fichier dans un autre logiciel** : un canal de l'app qui vérifie le chemin (`cheminAbsolu` + `connu()`) puis `shell.openPath()` dans le principal ; `systeme:montrer` pour le Finder.
+- **Relire le disque au retour dans l'app** (un export fait ailleurs) : `app.on("browser-window-focus", …)` dans `creerApp`, au plus toutes les quelques secondes, et `app.off` dans `fermer()` (voir l'exemple bibliothèque).
+- **L'icône** : un projet neuf a déjà `build/icon.svg` (l'initiale de l'app sur la forme macOS ; sinon `npm run icone -- --modele`). Y remplacer l'initiale par un seul motif simple qui dit ce que fait l'app, puis `npm run icone`, et la **regarder** à 1024 et à 32 px (`build/LISEZMOI.md`).
+- **Installer sur ce Mac** : `npm run installer` (l'ancienne version gardée dans `dist/precedente/`) ; jamais en tuant l'app : elle se ferme en deux temps et peut demander confirmation.
+- **Regarder avec de vraies données** : `KIT_DONNEES=/tmp/donnees npm run capture -- /tmp/c.png` après y avoir mis un `etat.json` ou des fichiers de l'app (ce que `ctx.etat` relirait), jamais le dossier de l'utilisateur.
 
 ## Créer une brique
 
@@ -159,6 +180,11 @@ Quand une fonctionnalité de l'app servirait à d'autres apps (et seulement alor
 - La CSP interdit les styles en ligne : seules les propriétés `--x` passent par `style` (DESIGN.md § 7).
 - Curseur : la main sur tout ce qui se clique. Un `<button>` l'a d'office ; un autre élément cliquable (ligne, carte, élément de liste) prend la classe `.cliquable` (`ElementBarre` la pose seul) ; un texte sélectionnable prend `.selectionnable` (barre de texte). Règles dans `base.css`, DESIGN.md § 5.
 - `appeler()` d'un canal absent du contrat : le pont le refuse (« canal inconnu ») ; une brique non branchée n'a pas ses canaux.
+- Un protocole (`apercu://`…) se déclare **avant** que l'app soit prête : au chargement du module, importé par `src/app/main/index.ts` (que le cœur charge tôt). Une source nouvelle d'images, de sons ou de requêtes s'ajoute à la CSP de `src/renderer/index.html` (`img-src`, `media-src`, `connect-src`), sinon elle est bloquée sans bruit (voir la console).
+- Réponse et événement : quand un canal **rend** le nouvel état, l'interface l'écrit dans son magasin ; si le service émet aussi un événement pour la même modification, un événement plus ancien peut arriver après et écraser la réponse. Un seul chemin par modification (la réponse, ou l'événement), ou un numéro de version que l'interface compare.
+- Un fichier ouvert par l'interface (un son en lecture, une vidéo) reste tenu par macOS : le lâcher avant de le renommer, le déplacer ou le mettre à la corbeille (`lacher()` / `reprendre()` de la brique écoute).
+- Un nom de fichier venant de l'utilisateur (renommer) : refuser `/`, `:` et les noms vides ou cachés ; ne jamais écraser un fichier existant (vérifier, puis `ErreurApp` claire).
+- Une analyse longue peut finir après un changement (dossier retiré, nouvelle demande) : ne garder son résultat que s'il correspond encore à l'état courant, et relancer une analyse demandée pendant qu'une autre tourne.
 
 ## Avant de rendre la main
 
