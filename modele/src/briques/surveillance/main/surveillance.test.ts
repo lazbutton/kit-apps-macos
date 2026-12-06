@@ -8,6 +8,11 @@ import { copieFinderEnCours, MemoireTraites, Surveillance, typeDeVolume, type Op
 const racine = fs.mkdtempSync(path.join(os.tmpdir(), "kit-surveillance-"));
 afterAll(() => fs.rmSync(racine, { recursive: true, force: true }));
 const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Attend qu'une condition soit vraie (au plus `delaiMs`). */
+async function attendreQue(condition: () => boolean, delaiMs = 10_000): Promise<void> {
+  const fin = Date.now() + delaiMs;
+  while (!condition() && Date.now() < fin) await attendre(50);
+}
 const dossier = (nom: string) => {
   const d = path.join(racine, nom);
   fs.mkdirSync(d, { recursive: true });
@@ -231,6 +236,175 @@ describe("dossier surveillé", () => {
     await s.arreter();
   });
 
+  it("plus de 20 000 fichiers présents : rien n'est retraité au relancement ni au retour du volume", async () => {
+    const d = dossier("nombreux");
+    for (let i = 0; i < 50; i++) fs.mkdirSync(path.join(d, `lot ${i}`));
+    for (let i = 0; i < 25_000; i++) fs.writeFileSync(path.join(d, `lot ${i % 50}`, `son ${i}.wav`), "x");
+    const fichierMemoire = path.join(racine, "memoire-nombreux.json");
+    let recus = 0;
+    const lancer = async () => {
+      const memoire = new MemoireTraites(fichierMemoire);
+      const s = surveillance([], { memoire, surFichier: () => void recus++, intervalleSante: 100 });
+      await s.demarrer(d, "p", { existants: "traiter", attendre: true });
+      return { s, memoire };
+    };
+    // premier lancement : les 25 000 fichiers sont confiés, une fois chacun
+    let { s, memoire } = await lancer();
+    await attendreQue(() => recus >= 25_000);
+    await attendre(300);
+    expect(recus).toBe(25_000);
+    await s.liberer();
+    memoire.enregistrer();
+
+    // relancement : tout est reconnu (avant, les 5 000 plus anciens étaient oubliés, donc retraités)
+    recus = 0;
+    ({ s, memoire } = await lancer());
+    expect(memoire.taille).toBe(25_000);
+    await attendre(1500);
+    expect(recus).toBe(0);
+
+    // volume déconnecté puis revenu : la reprise repasse tout en revue, sans rien retraiter ni oublier
+    const ailleurs = path.join(racine, "nombreux-debranche");
+    fs.renameSync(d, ailleurs);
+    await attendreQue(() => s.etat().erreur !== null);
+    fs.renameSync(ailleurs, d);
+    await attendreQue(() => s.etat().erreur === null);
+    await attendre(1500);
+    expect(recus).toBe(0);
+    expect(memoire.taille).toBe(25_000);
+    await s.arreter();
+  });
+
+  it("reprise : un fichier disparu est oublié, ceux qui restent (ou sont ailleurs) sont gardés", async () => {
+    const d = dossier("elagage");
+    const garde = path.join(d, "gardé.wav");
+    const supprime = path.join(d, "sous-dossier", "supprimé.wav");
+    fs.writeFileSync(garde, "x");
+    fs.mkdirSync(path.dirname(supprime));
+    fs.writeFileSync(supprime, "x");
+    const fichierMemoire = path.join(racine, "memoire-elagage.json");
+    const recus: string[] = [];
+    let memoire = new MemoireTraites(fichierMemoire);
+    // un fichier d'un autre dossier (ancienne surveillance) et un fichier présent mais devenu ignoré
+    memoire.noter(MemoireTraites.cle(path.join(racine, "autre dossier", "ailleurs.wav"), { size: 1, mtimeMs: 1 }));
+    const ignore = path.join(d, "Traités", "sortie.wav");
+    fs.mkdirSync(path.dirname(ignore));
+    fs.writeFileSync(ignore, "x");
+    memoire.noter(MemoireTraites.cle(ignore, fs.statSync(ignore)));
+    let s = surveillance(recus, { memoire });
+    await s.demarrer(d, "p", { existants: "traiter" });
+    await attendre(800);
+    expect(recus.sort()).toEqual(["gardé.wav", "supprimé.wav"]);
+    await s.liberer();
+    memoire.enregistrer();
+    const cleSupprime = MemoireTraites.cle(supprime, fs.statSync(supprime));
+
+    fs.rmSync(supprime);
+    memoire = new MemoireTraites(fichierMemoire);
+    expect(memoire.connait(cleSupprime)).toBe(true);
+    s = surveillance(recus, { memoire });
+    await s.demarrer(d, "p", { existants: "traiter" });
+    await attendre(800);
+    expect(memoire.connait(cleSupprime)).toBe(false);
+    expect(memoire.connait(MemoireTraites.cle(garde, fs.statSync(garde)))).toBe(true);
+    expect(memoire.connait(MemoireTraites.cle(ignore, fs.statSync(ignore)))).toBe(true);
+    expect(memoire.retenusDans(racine).map(([c]) => path.basename(c)).sort()).toEqual(["ailleurs.wav", "gardé.wav", "sortie.wav"]);
+    // l'oubli est écrit sur disque
+    await attendre(1200);
+    expect(new MemoireTraites(fichierMemoire).retenusDans(d)).toHaveLength(2);
+    // le même nom qui revient est un nouveau fichier : confié
+    fs.writeFileSync(supprime, "de retour");
+    await attendre(1000);
+    expect(recus.filter((r) => r === "supprimé.wav")).toHaveLength(2);
+    expect(recus).toHaveLength(3);
+    await s.arreter();
+  });
+
+  it("dossier vide ou contenu injoignable (point de montage sans son volume) : rien n'est oublié, rien n'est retraité au retour", async () => {
+    const d = dossier("montage");
+    for (let i = 0; i < 20; i++) fs.writeFileSync(path.join(d, `son ${i}.wav`), "x");
+    const fichierMemoire = path.join(racine, "memoire-montage.json");
+    const lancer = async (recus: string[]) => {
+      const memoire = new MemoireTraites(fichierMemoire);
+      const s = surveillance(recus, { memoire });
+      await s.demarrer(d, "p", { existants: "traiter", attendre: true });
+      await attendre(1000);
+      await s.liberer();
+      memoire.enregistrer();
+      return memoire;
+    };
+    const recus: string[] = [];
+    await lancer(recus);
+    expect(recus).toHaveLength(20);
+
+    // volume démonté : le point de montage reste, vide
+    const volume = path.join(racine, "montage-volume");
+    fs.renameSync(d, volume);
+    fs.mkdirSync(d);
+    recus.length = 0;
+    expect((await lancer(recus)).retenusDans(d)).toHaveLength(20);
+    // une app y a écrit pendant l'absence du volume : ces fichiers sont neufs, les 20 restent retenus
+    fs.writeFileSync(path.join(d, "exporté sans le volume.wav"), "x");
+    expect((await lancer(recus)).retenusDans(d)).toHaveLength(21);
+    expect(recus).toEqual(["exporté sans le volume.wav"]);
+
+    // volume remonté : rien n'est retraité
+    fs.rmSync(d, { recursive: true });
+    fs.renameSync(volume, d);
+    recus.length = 0;
+    await lancer(recus);
+    expect(recus).toEqual([]);
+  });
+
+  it("rappel lent d'une version plus ancienne qui revient après la nouvelle : seule la dernière reçue est notée", async () => {
+    const d = dossier("desordre");
+    const fichierMemoire = path.join(racine, "memoire-desordre.json");
+    const memoire = new MemoireTraites(fichierMemoire);
+    const recus: string[] = [];
+    const lents: (() => void)[] = [];
+    const s = surveillance(recus, {
+      memoire,
+      surFichier: async (c, taille) => {
+        recus.push(`${path.basename(c)}:${taille}`);
+        // la première version attend (l'exemple attend l'arrêt d'un travail) ; la seconde de b.wav est refusée
+        if (taille === 1) await new Promise<void>((r) => lents.push(r));
+        else if (path.basename(c) === "b.wav") throw new Error("file indisponible");
+      },
+    });
+    await s.demarrer(d, "p");
+    await attendre(300);
+    const a = path.join(d, "a.wav");
+    const b = path.join(d, "b.wav");
+    fs.writeFileSync(a, "x");
+    fs.writeFileSync(b, "x");
+    await attendreQue(() => lents.length === 2);
+    const [a1, b1] = [MemoireTraites.cle(a, fs.statSync(a)), MemoireTraites.cle(b, fs.statSync(b))];
+    fs.writeFileSync(a, "xy");
+    fs.writeFileSync(b, "xy");
+    await attendreQue(() => recus.length === 4);
+    await attendre(50);
+    const [a2, b2] = [MemoireTraites.cle(a, fs.statSync(a)), MemoireTraites.cle(b, fs.statSync(b))];
+    expect(memoire.connait(a2)).toBe(true);
+    // les rappels des premières versions reviennent maintenant
+    for (const fin of lents) fin();
+    await attendre(50);
+    expect(memoire.connait(a2)).toBe(true);
+    expect(memoire.connait(a1)).toBe(false);
+    // b.wav : sa dernière version n'a pas été prise en charge ; l'ancienne ne la remplace pas en mémoire
+    expect(memoire.connait(b1) || memoire.connait(b2)).toBe(false);
+    expect(s.etat().traites).toBe(3);
+    await s.liberer();
+    memoire.enregistrer();
+
+    // relancement : seule la version de b.wav refusée est reprise
+    const recus2: string[] = [];
+    const s2 = surveillance(recus2, { memoire: new MemoireTraites(fichierMemoire) });
+    await s2.demarrer(d, "p", { existants: "traiter" });
+    await attendre(1000);
+    expect(recus2).toEqual(["b.wav"]);
+    await s2.arreter();
+  });
+
   it("rappel qui lève : fichier non noté, repris au démarrage suivant ; enregistrement de l'app qui lève : mémoire non écrite", async () => {
     const d = dossier("echec");
     fs.writeFileSync(path.join(d, "refusé.wav"), "x");
@@ -272,5 +446,51 @@ describe("dossier surveillé", () => {
     const s = surveillance([]);
     await expect(s.demarrer(path.join(racine, "absent"), "p")).rejects.toThrow(/introuvable/);
     expect(await typeDeVolume(racine)).toMatch(/^(apfs|hfs)$/);
+  });
+});
+
+describe("mémoire des fichiers vus", () => {
+  it("une version par chemin : la nouvelle remplace l'ancienne", () => {
+    const m = new MemoireTraites(null);
+    m.noter("/d/a.wav|10|1000");
+    m.noter("/d/a.wav|20|2000");
+    expect(m.connait("/d/a.wav|20|2000")).toBe(true);
+    expect(m.connait("/d/a.wav|10|1000")).toBe(false);
+    expect(m.taille).toBe(1);
+  });
+
+  it("relit un fichier d'avant (plusieurs versions par chemin) sans rien perdre, puis une clé par chemin", () => {
+    const fichier = path.join(racine, "memoire-ancienne.json");
+    const anciennes = ["/d/a.wav|10|1000", "/d/b|c.wav|5|500", "/d/a.wav|20|2000", 42, "abîmée", "/d/c.wav|7|700"];
+    fs.writeFileSync(fichier, JSON.stringify(anciennes));
+    const m = new MemoireTraites(fichier);
+    expect(m.taille).toBe(3);
+    expect(m.connait("/d/a.wav|20|2000")).toBe(true);
+    expect(m.connait("/d/a.wav|10|1000")).toBe(false);
+    expect(m.connait("/d/b|c.wav|5|500")).toBe(true);
+    expect(m.connait("/d/c.wav|7|700")).toBe(true);
+    m.enregistrer();
+    // même format (une version ancienne de l'app le relit) ; du moins récemment vu au plus récent
+    expect(JSON.parse(fs.readFileSync(fichier, "utf8"))).toEqual(["/d/b|c.wav|5|500", "/d/a.wav|20|2000", "/d/c.wav|7|700"]);
+    const relue = new MemoireTraites(fichier);
+    expect(relue.connait("/d/a.wav|20|2000") && relue.connait("/d/b|c.wav|5|500") && relue.connait("/d/c.wav|7|700")).toBe(true);
+  });
+
+  it("borne de sécurité : oublie d'abord les disparus, puis les moins récemment vus", () => {
+    const m = new MemoireTraites(null, { max: 3 });
+    m.noter("/d/a|1|1");
+    m.noter("/d/b|1|1");
+    m.noter("/d/c|1|1");
+    m.confirmer(["/d/a"]); // a vu présent à une reprise : passe après b et c
+    m.disparu("/d/c");
+    m.noter("/d/e|1|1");
+    expect(m.connait("/d/c|1|1")).toBe(false);
+    expect(m.connait("/d/b|1|1")).toBe(true);
+    m.noter("/d/f|1|1");
+    expect(m.connait("/d/b|1|1")).toBe(false);
+    expect(["/d/a|1|1", "/d/e|1|1", "/d/f|1|1"].every((c) => m.connait(c))).toBe(true);
+    // oublier n'efface pas une version plus récente que celle vérifiée
+    expect(m.oublier([["/d/a", "9|9"], ["/d/e", "1|1"]])).toBe(1);
+    expect(m.connait("/d/a|1|1")).toBe(true);
   });
 });

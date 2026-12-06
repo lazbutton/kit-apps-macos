@@ -22,8 +22,8 @@ npm run demo                 # avec des sons synthétisés, rangés en sous-doss
 | `src/app/commun/reglages.ts` | écoute en continu, saut ← →, profondeur de recherche |
 | `src/app/main/bibliotheque.ts` | ⚠ `trouverSons()` (ce qu'on cherche et comment) et `ServiceBibliotheque` : dossiers suivis, analyse (une à la fois, relancée si demandée pendant), `connu()` (ce que l'interface a le droit de voir) ; testé sans Electron |
 | `src/app/main/index.ts` | `creerApp` : bibliothèque, briques apercus et ecoute, relecture au retour dans l'app, menus, diagnostic, fermeture |
-| `src/app/main/demo.ts` | les sons de la démonstration (WAV synthétisés dans un dossier temporaire) |
-| `src/app/renderer/etat.ts` | bibliothèque, vue, recherche, tri, son choisi ; le lecteur tient le son choisi, prêt à partir |
+| `src/app/main/demo.ts` | les sons de la démonstration (WAV et AIFF synthétisés dans un dossier temporaire) |
+| `src/app/renderer/etat.ts` | bibliothèque, vue, recherche, tri, son choisi ; le lecteur tient le son choisi, prêt à partir (un AIFF n'est converti qu'à la première écoute) |
 | `src/app/renderer/vues/` | `Navigation` (dossiers suivis), `Sons` (en-tête, liste, lecteur, accueil), `Fiche` (inspecteur) |
 | `src/app/renderer/clavier.ts`, `App.tsx` | Espace, ↑ ↓, ← → même quand rien n'a le focus |
 
@@ -39,4 +39,5 @@ npm run demo                 # avec des sons synthétisés, rangés en sous-doss
 - Le schéma `apercu://` est déclaré au chargement du module de la brique : `src/app/main/index.ts` doit l'importer (il est chargé avant que l'app soit prête).
 - Une analyse peut se terminer après qu'un dossier a été retiré : le service filtre ce qui revient (`this.dossiers.includes(...)`).
 - Avant de renommer ou déplacer un fichier que le lecteur tient, `lacher()` puis `reprendre()` (brique écoute) : macOS le garderait ouvert.
+- Les conversions (AIFF, CAF) se font dans le dossier temporaire, à la première écoute, et y restent jusqu'à 1 Go pour une réécoute : pour une bibliothèque de longues prises, régler `placeConversions` de `new Ecoute(…)` (dans `creerApp`).
 - Les dossiers protégés (Bureau, Documents, Téléchargements, disques externes) demandent une autorisation : les phrases `NS…UsageDescription` d'`electron-builder.yml` disent pourquoi ; adaptez-les.

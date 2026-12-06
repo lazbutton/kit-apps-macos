@@ -6,8 +6,14 @@
  *  - une exception imprévue dans le principal est consignée au journal sans fermer l'app ;
  *  - si l'interface plante, elle est rechargée (trois fois par minute au plus) ;
  *  - fermeture en deux temps : confirmation si l'app travaille (pas à l'extinction du Mac), puis
- *    crochets.fermer() pour tout arrêter et enregistrer proprement ;
- *  - tant que l'app le demande (activite().garderEveille), le Mac ne se met pas en veille.
+ *    crochets.fermer() pour tout arrêter et enregistrer proprement (au plus DELAI_FERMETURE) ; un échec est
+ *    consigné et l'app quitte quand même ;
+ *  - tant que l'app le demande (activite().garderEveille), le Mac ne se met pas en veille ;
+ *  - l'interface construite est servie par app://interface/ (protocoles.ts), jamais en file://.
+ *
+ * Données : ~/Library/Application Support/<Nom>/ (journal : ~/Library/Logs/<Nom>/) pour l'app empaquetée ;
+ * « <Nom> (dev) » pour l'app lancée depuis le projet (npm run dev, start, demo), qui ne touche donc ni aux
+ * données ni au verrou d'instance de l'app installée.
  *
  * Variables d'environnement (outils de développement) :
  *   KIT_CAPTURE=chemin.png  capture de la fenêtre puis sortie (données dans un dossier temporaire)
@@ -31,6 +37,7 @@ import type { ContexteApp, CrochetsApp } from "./hote";
 import { emettre, gerer } from "./ipc";
 import { initialiserJournal, journal } from "./journal";
 import { installerMenus } from "./menus";
+import { inscrireSchemas, servirInterface } from "./protocoles";
 import { MagasinReglages } from "./reglages";
 import { majDock, notifier } from "./systeme";
 
@@ -38,10 +45,23 @@ const capture = process.env.KIT_CAPTURE;
 const demo = process.env.KIT_DEMO === "1";
 const donnees = process.env.KIT_DONNEES;
 
-// Une capture ne touche ni aux réglages ni aux données de l'utilisateur.
+/** Temps laissé à l'app pour s'arrêter (crochets.fermer) avant de quitter quand même. */
+const DELAI_FERMETURE = 8000;
+
+// Une capture ne touche ni aux réglages ni aux données de l'utilisateur ; l'app lancée depuis le projet
+// (npm run dev, start, demo) a ses propres dossiers, à côté de ceux de l'app installée.
 if (donnees) app.setPath("userData", path.resolve(donnees));
 else if (capture) app.setPath("userData", fs.mkdtempSync(path.join(os.tmpdir(), "kit-capture-")));
+else if (!app.isPackaged) {
+  const nom = `${app.getName()} (dev)`;
+  app.setPath("userData", path.join(app.getPath("appData"), nom));
+  app.setAppLogsPath(path.join(app.getPath("home"), "Library", "Logs", nom));
+}
 nativeTheme.themeSource = "dark";
+
+// Schémas privilégiés (app://, et ceux que les briques ont déclarés en se chargeant) : un seul appel, ici,
+// après le chargement de l'app et avant qu'elle soit prête.
+inscrireSchemas();
 
 // Filet de sécurité : une erreur imprévue est consignée, l'app continue.
 process.on("uncaughtException", (e) => journal.erreur("exception non rattrapée dans le principal", e));
@@ -51,7 +71,7 @@ let fenetre: BrowserWindow | null = null;
 let crochets: CrochetsApp = {};
 let pret = false;
 let interfacePrete = false;
-let fermeture: "aucune" | "en-cours" | "terminee" = "aucune";
+let fermeture: "aucune" | "confirmation" | "en-cours" | "terminee" = "aucune";
 let arretSysteme = false;
 let blocageVeille: number | null = null;
 let etatApp: MagasinEtat | null = null;
@@ -137,6 +157,31 @@ async function confirmerFermeture(): Promise<boolean> {
   return response === 0;
 }
 
+/** Arrête l'app (crochets.fermer, au plus DELAI_FERMETURE) et enregistre sa mémoire ; un échec est consigné. */
+async function arreterApp(): Promise<void> {
+  let minuterie: NodeJS.Timeout | undefined;
+  try {
+    const delai = new Promise<"delai">((r) => {
+      minuterie = setTimeout(() => r("delai"), DELAI_FERMETURE);
+    });
+    const fin = await Promise.race([Promise.resolve().then(() => crochets.fermer?.()), delai]);
+    if (fin === "delai") journal.attention(`fermeture : l'app ne s'est pas arrêtée en ${DELAI_FERMETURE / 1000} s, on quitte quand même`);
+  } catch (err) {
+    journal.erreur("fermeture de l'app", err);
+  } finally {
+    clearTimeout(minuterie);
+  }
+  try {
+    etatApp?.enregistrer();
+  } catch (err) {
+    journal.erreur("fermeture : mémoire de l'app non enregistrée (etat.json)", err);
+  }
+  if (blocageVeille !== null) {
+    powerSaveBlocker.stop(blocageVeille);
+    blocageVeille = null;
+  }
+}
+
 function demarrer(): void {
   // Fichiers déposés sur l'icône du Dock ou ouverts avec l'app (peut arriver avant « ready »).
   app.on("open-file", (e, chemin) => {
@@ -152,7 +197,7 @@ function demarrer(): void {
   });
   app.on("child-process-gone", (_e, details) => {
     // pendant la fermeture, les processus auxiliaires sont arrêtés volontairement
-    if (details.reason !== "clean-exit" && fermeture === "aucune") {
+    if (details.reason !== "clean-exit" && (fermeture === "aucune" || fermeture === "confirmation")) {
       journal.attention(`processus ${details.type} arrêté (${details.reason}, code ${details.exitCode})`);
     }
   });
@@ -164,6 +209,7 @@ function demarrer(): void {
 
     // Aucune permission web (caméra, micro, notifications du navigateur…) : à ouvrir au cas par cas.
     session.defaultSession.setPermissionRequestHandler((_wc, _permission, rappel) => rappel(false));
+    servirInterface();
     powerMonitor.on("shutdown", () => {
       arretSysteme = true;
     });
@@ -224,20 +270,32 @@ function demarrer(): void {
   app.on("before-quit", (e) => {
     if (fermeture === "terminee") return;
     e.preventDefault();
-    if (fermeture === "en-cours") return;
+    // une seule fermeture à la fois : un second ⌘Q pendant la confirmation ou l'arrêt est ignoré ;
+    // l'extinction du Mac, elle, passe outre un dialogue de confirmation resté sans réponse
+    if (fermeture === "en-cours" || (fermeture === "confirmation" && !arretSysteme)) return;
+    fermeture = "confirmation";
     void (async () => {
-      if (!(await confirmerFermeture())) return;
+      let quitter = true;
+      try {
+        quitter = await confirmerFermeture();
+      } catch (err) {
+        journal.erreur("confirmation de fermeture (on quitte quand même)", err);
+      }
+      // une autre demande a pris la main pendant le dialogue (extinction du Mac) : elle seule continue
+      if (fermeture !== "confirmation") return;
+      if (!quitter) {
+        fermeture = "aucune";
+        return;
+      }
       fermeture = "en-cours";
       try {
-        await crochets.fermer?.();
-      } catch (err) {
-        journal.erreur("fermeture", err);
+        await arreterApp();
+      } finally {
+        // quoi qu'il arrive (disque plein, dossier de données en lecture seule…), l'app quitte
+        fermeture = "terminee";
+        journal.info("fermeture");
+        app.quit();
       }
-      etatApp?.enregistrer();
-      if (blocageVeille !== null) powerSaveBlocker.stop(blocageVeille);
-      journal.info("fermeture");
-      fermeture = "terminee";
-      app.quit();
     })();
   });
 

@@ -4,7 +4,10 @@
  * de l'élément à qui elle appartient (un projet, un album…). La position avance à chaque image pendant
  * l'écoute, dans un magasin à part : seuls ceux qui l'affichent se redessinent.
  *
- * Un format que Chromium refuse (Apple Lossless dans un .m4a…) est redemandé converti en WAV (?convertir).
+ * Tenir une piste ne convertit rien : un format que Chromium lit est préchargé (l'écoute part tout de
+ * suite) ; un format converti (AIFF, CAF) n'est demandé qu'à la première écoute (preload="none"). Un format
+ * que Chromium refuse malgré son extension (Apple Lossless dans un .m4a…) est redemandé converti en WAV
+ * (?convertir), lui aussi à la première écoute.
  *
  *   charger(piste, { cle: projet.id, lire: true });   ecouter(piste, projet.id);   basculer();
  *   const forme = useForme(piste);   const avance = useAvancement(projet.id);
@@ -12,6 +15,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { api } from "@interface/api";
 import { creerMagasin } from "@interface/etat/magasin";
+import { formatAudio } from "../commun/formats";
 import type { FormeOnde, PisteAudio } from "../commun/types";
 
 export interface EtatLecteur {
@@ -39,7 +43,6 @@ let animation = 0;
 function audio(): HTMLAudioElement {
   if (balise) return balise;
   const a = new Audio();
-  a.preload = "auto";
   const suivre = () => {
     cancelAnimationFrame(animation);
     const image = () => {
@@ -68,10 +71,12 @@ function audio(): HTMLAudioElement {
   a.addEventListener("error", () => {
     const { piste } = lecteur.lire();
     if (!piste) return;
-    // format refusé par Chromium : on le redemande converti en WAV, une fois
+    // format refusé par Chromium : on le redemande converti en WAV, une fois (à la première écoute si on
+    // n'écoute pas encore : parcourir une liste ne convertit rien)
     if (!convertie) {
       convertie = true;
       const reprendreLecture = lecteur.lire().enLecture || !a.paused;
+      if (!reprendreLecture) a.preload = "none";
       a.src = `${piste.url}?convertir`;
       if (reprendreLecture) void a.play().catch(() => undefined);
       return;
@@ -115,10 +120,23 @@ export function charger(piste: PisteAudio | null, o: { cle?: string | null; lire
   a.pause();
   convertie = false;
   lecteur.ecrire({ cle, piste, enLecture: false, attente: false, erreur: null });
-  if (piste) a.src = piste.url;
-  else a.removeAttribute("src");
-  // sans piste aussi : le lecteur lâche le fichier qu'il lisait (il peut être renommé, supprimé)
-  a.load();
+  if (!piste) {
+    // le lecteur lâche le fichier qu'il lisait (il peut être renommé, supprimé)
+    a.removeAttribute("src");
+    a.load();
+  } else if (formatAudio(piste.chemin)?.natif === false) {
+    // à convertir : rien n'est demandé avant la première écoute (load() passerait outre preload="none")
+    a.preload = "none";
+    a.src = piste.url;
+  } else {
+    // lu tel quel : préchargé pour partir tout de suite ; l'adresse avant preload, qui chargerait sinon
+    // la piste différée d'avant
+    a.src = piste.url;
+    a.load();
+    a.preload = "auto";
+  }
+  // la position choisie sur une piste jamais chargée resterait à la balise (Chromium) : la suivante part du début
+  a.currentTime = 0;
   position.ecrire({ t: 0, duree: 0 });
   if (o.lire && piste) void jouer();
 }
@@ -144,11 +162,11 @@ export function arreter(): void {
   lirePosition();
 }
 
-/** Va à une position (s). */
+/** Va à une position (s) ; sur une piste pas encore chargée, l'écoute partira de là. */
 export function chercher(t: number): void {
   const a = audio();
-  if (!lecteur.lire().piste || !Number.isFinite(a.duration)) return;
-  a.currentTime = Math.max(0, Math.min(a.duration - 0.05, t));
+  if (!lecteur.lire().piste) return;
+  a.currentTime = Math.max(0, Number.isFinite(a.duration) ? Math.min(a.duration - 0.05, t) : t);
   lirePosition();
 }
 

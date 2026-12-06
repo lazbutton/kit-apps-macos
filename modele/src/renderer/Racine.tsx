@@ -1,11 +1,14 @@
 /**
  * Racine de l'interface (cœur) : charge l'état du cœur et celui de l'app, s'abonne aux événements, traite
  * les actions de menu du cœur (réglages, catalogue, diagnostic, panneaux) et passe les autres à l'app ;
- * affiche l'app (ou le catalogue des composants), le dialogue des réglages et les toasts.
+ * affiche l'app (ou le catalogue des composants), le dialogue des réglages et les toasts. Une exception de
+ * rendu dans l'app, le catalogue ou les réglages affiche l'écran d'erreur (LimiteErreur) : les toasts et
+ * les menus restent en service, et basculer vers le catalogue (ou en revenir) réessaie.
  */
 import { lazy, Suspense, useEffect } from "react";
 import { moduleApp } from "@app/renderer";
 import { appeler, useEvenement } from "./api";
+import { LimiteErreur } from "./composants/LimiteErreur";
 import { Toasts } from "./composants/Toasts";
 import { basculerBarre, basculerInspecteur, brancherCoeur, chargerCoeur, copierDiagnostic, dialogueReglages, vue } from "./etat/coeur";
 import { useMagasin } from "./etat/magasin";
@@ -54,14 +57,16 @@ export function Racine() {
   const App = moduleApp.App;
   return (
     <>
-      {v === "catalogue" ? (
-        <Suspense fallback={null}>
-          <Catalogue />
-        </Suspense>
-      ) : (
-        <App />
-      )}
-      {reglagesOuverts && <DialogueReglages extensions={moduleApp.reglages} onFermer={() => dialogueReglages.ecrire(false)} />}
+      <LimiteErreur key={v}>
+        {v === "catalogue" ? (
+          <Suspense fallback={null}>
+            <Catalogue />
+          </Suspense>
+        ) : (
+          <App />
+        )}
+        {reglagesOuverts && <DialogueReglages extensions={moduleApp.reglages} onFermer={() => dialogueReglages.ecrire(false)} />}
+      </LimiteErreur>
       <Toasts />
     </>
   );

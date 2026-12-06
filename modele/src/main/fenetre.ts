@@ -1,10 +1,12 @@
 /**
  * Fenêtre principale : barre de titre intégrée (feux tricolores), thème sombre, sécurité stricte
- * (contextIsolation, sandbox, sans Node), position mémorisée, et mode capture pour vérifier l'interface.
+ * (contextIsolation, sandbox, sans Node, interface servie par app://interface/ et non en file://), position
+ * mémorisée, et mode capture pour vérifier l'interface.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { app, BrowserWindow, screen, shell } from "electron";
+import { URL_INTERFACE } from "./adresse-interface";
 import type { MagasinEtat } from "./etat";
 import { journal } from "./journal";
 
@@ -79,10 +81,12 @@ export function creerFenetre(options: OptionsFenetre): BrowserWindow {
     fenetre.on("move", memoriser);
   }
 
+  // l'interface construite, par app://interface/ (protocoles.ts) qui ne sert que son dossier (en file://, elle
+  // pourrait lire tout le disque) ; en npm run dev, le serveur de développement
   const requete = new URLSearchParams(options.requete).toString();
   const dev = process.env.ELECTRON_RENDERER_URL;
-  if (!app.isPackaged && dev) void fenetre.loadURL(requete ? `${dev}?${requete}` : dev);
-  else void fenetre.loadFile(path.join(__dirname, "../renderer/index.html"), { search: requete });
+  const adresse = !app.isPackaged && dev ? dev : URL_INTERFACE;
+  void fenetre.loadURL(requete ? `${adresse}?${requete}` : adresse);
 
   if (capture) {
     fenetre.webContents.once("did-finish-load", () => {

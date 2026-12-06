@@ -13,7 +13,7 @@ Si `docs/SPEC.md` existe, c'est la spécification du projet. Ce guide et [`DESIG
 1. **Français** : interface, documentation, messages, commits. Identifiants de code en ASCII sans accents (`ajouterFichiers`, `prereglageId`).
 2. **Chaque chose dans sa couche.** Ce qui est propre à l'app va dans `src/app/`. Le cœur et les briques ne changent que pour une raison générale (un défaut, un manque utile à d'autres apps), et alors proprement : tests, catalogue, guides. Une brique n'importe jamais `@app` ; le cœur seulement par ses points de contact (`contrat`, `reglages`, `creerApp`, `moduleApp`).
 3. **Design system partout** : `DESIGN.md` d'abord ; aucune valeur de style hors de `src/renderer/styles/jetons.css` ; réutiliser les composants du cœur (`src/renderer/composants/`) et des briques ; tout nouveau composant se montre dans le catalogue.
-4. **Sécurité Electron** : interface sans Node (`contextIsolation`, `sandbox`), CSP stricte ; tout passe par le contrat IPC ; le principal valide chaque paramètre reçu (`texte()`, `textes()`, `cheminAbsolu()`) ; un outil externe se lance **sans shell** (brique `outils-externes`) ; aucun envoi réseau qui ne soit demandé par la fonctionnalité.
+4. **Sécurité Electron** : interface sans Node (`contextIsolation`, `sandbox`), servie par `app://interface/` (jamais en `file://` : elle ne voit que son propre dossier), CSP stricte ; tout passe par le contrat IPC ; le principal valide chaque paramètre reçu (`texte()`, `textes()`, `cheminAbsolu()`) ; un outil externe se lance **sans shell** (brique `outils-externes`) ; aucun envoi réseau qui ne soit demandé par la fonctionnalité.
 5. **Secrets** (clés d'API…) : brique `secrets` (trousseau macOS), jamais renvoyés en clair à l'interface, jamais écrits dans le journal ni dans le dépôt.
 6. **Ne rien perdre, ne rien abîmer** : les données de l'utilisateur s'écrivent avec `ecrireJson()` (atomique) dans `ctx.donnees` ; un fichier de l'utilisateur ne se modifie jamais en place (brique `fichiers`) ; une erreur se lève avec un message utile et un code (`ErreurApp`).
 7. **Vérifier** : `npm run verifier` vert (types, tests, design system) ; tout changement visible se **regarde** sur une capture (`npm run capture`) ; le travail long ou le cycle de vie se vérifient aussi par un arrêt brutal (voir la brique `file-de-travaux`).
@@ -91,10 +91,11 @@ Une brique s'adresse à ses propres canaux avec `gererDe<RequetesBrique>()` / `e
 | `src/commun/types.ts` | `InfosApp`, `ElementMenu`, `Niveau` |
 | `src/main/index.ts` | cycle de vie : instance unique, fenêtre, menus, fichiers ouverts (Finder, Dock), veille, filets de sécurité, fermeture en deux temps ; appelle `creerApp` |
 | `src/main/hote.ts` | `ContexteApp` (ce que l'app reçoit) et `CrochetsApp` (ce qu'elle rend) |
-| `src/main/ipc.ts` | `gerer`, `emettre`, `gererDe`, `emettreDe` ; validation des paramètres (`texte`, `textes`, `cheminAbsolu`) ; expéditeur vérifié |
+| `src/main/ipc.ts` | `gerer`, `emettre`, `gererDe`, `emettreDe` ; validation des paramètres (`texte`, `textes`, `cheminAbsolu`) ; expéditeur vérifié (origine exacte de l'interface ou du serveur de dev) |
+| `src/main/protocoles.ts`, `adresse-interface.ts` | l'interface construite servie par `app://interface/` (seulement les fichiers de `out/renderer`) ; `declarerSchema()` : les protocoles des briques (`apercu://`), inscrits par le cœur en un seul appel |
 | `src/main/canaux.ts`, `menus.ts`, `fenetre.ts`, `systeme.ts` | canaux du cœur, barre de menus (celle de l'app incluse), fenêtre (position mémorisée, capture), notification, Dock, menu contextuel |
 | `src/main/reglages.ts`, `etat.ts`, `stockage.ts` | `MagasinReglages` (validé par `SCHEMA_REGLAGES`), `MagasinEtat` (mémoire entre deux lancements), `ecrireJson` / `lireJson` (écriture atomique, fichier abîmé mis de côté) |
-| `src/main/erreurs.ts`, `journal.ts`, `diagnostic.ts` | `ErreurApp` (message, code, passagère ou non), `expliquer()` (erreurs système en français) ; journal dans `~/Library/Logs/{{NOM}}/` ; Aide › Copier le diagnostic |
+| `src/main/erreurs.ts`, `journal.ts`, `diagnostic.ts` | `ErreurApp` (message, code, passagère ou non), `expliquer()` (erreurs système en français) ; journal dans `~/Library/Logs/{{NOM}}/` (`{{NOM}} (dev)` depuis le projet) ; Aide › Copier le diagnostic |
 | `src/renderer/Racine.tsx`, `hote.ts` | racine de l'interface : charge le cœur et l'app, actions de menu du cœur, catalogue, réglages, toasts ; `ModuleApp` |
 | `src/renderer/api.ts` | `appeler()` (erreur affichée en toast, `null`), `ecouter()`, `useEvenement()`, `appelerDe()`, `ecouterDe()` |
 | `src/renderer/etat/` | `magasin.ts` (`creerMagasin`, `creerMagasinMemorise`, `useMagasin`), `coeur.ts` (infos, réglages, vue, panneaux, `ouvrirReglages()`), `toasts.ts` (`toast()`) |
@@ -110,14 +111,14 @@ Une brique s'adresse à ses propres canaux avec `gererDe<RequetesBrique>()` / `e
 
 | `ctx.` | |
 |---|---|
-| `donnees` | dossier des données (`~/Library/Application Support/{{NOM}}/`) |
+| `donnees` | dossier des données : `~/Library/Application Support/{{NOM}}/` pour l'app installée, `… /{{NOM}} (dev)/` pour `npm run dev`, `start`, `demo` (jamais les données ni le verrou d'instance de l'app installée), temporaire pour une capture, `KIT_DONNEES` s'il est donné |
 | `reglages` | `lire()`, `ecrire(maj)`, `surChangement(fn)` |
 | `etat` | mémoire entre deux lancements : `lire<T>(cle)`, `ecrire(cle, valeur)` |
 | `gerer`, `emettre` | inscrire une requête de l'interface ; envoyer un événement |
 | `fenetre()`, `notifier(titre, corps)`, `signalerActivite()` | la fenêtre ; une notification (fenêtre au second plan) ; relire `activite()` |
 | `persister`, `capture`, `demo` | écrire sur disque ou non (capture), outils de développement |
 
-et rend ses crochets, tous facultatifs : `menus` (`fichier`, `menus`, `presentation`, `panneaux`), `surPret`, `activite()` (`enCours` : confirmation pour quitter ; `garderEveille`, `pastille`, `avancement` du Dock), `cheminConnu(chemin)` (ce que l'interface peut montrer dans le Finder), `diagnostic()`, `fermer()`.
+et rend ses crochets, tous facultatifs : `menus` (`fichier`, `menus`, `presentation`, `panneaux`), `surPret`, `activite()` (`enCours` : confirmation pour quitter ; `garderEveille`, `pastille`, `avancement` du Dock), `cheminConnu(chemin)` (ce que l'interface peut montrer dans le Finder), `diagnostic()`, `fermer()` (8 s au plus : au-delà, ou s'il échoue, le cœur consigne et quitte quand même).
 
 **Interface** — `moduleApp` : `App` (obligatoire), `charger`, `brancher`, `surAction(action)`, `surFichiersOuverts(chemins)`, `reglages` (`apres`, `sections`, `outils`), `catalogue`.
 
@@ -174,13 +175,14 @@ Quand une fonctionnalité de l'app servirait à d'autres apps (et seulement alor
 - Ne jamais écrire un fichier d'état à la main : `ecrireJson()` (atomique, droits 600).
 - Quitter : jamais `app.exit()` (il saute `fermer()` : données non enregistrées, processus orphelins) ; `app.quit()` passe par la fermeture en deux temps.
 - Le pont tourne dans le bac à sable : il n'importe que `electron` et du code empaqueté, aucun module Node.
-- Les modules du principal testés par vitest n'importent pas `electron` : le garder dans `src/main/index.ts`, `ipc.ts`, `fenetre.ts`, `menus.ts`, `systeme.ts`, `canaux.ts`, `diagnostic.ts` et les fichiers des briques qui en ont besoin (`secrets.ts`, `lanceur.ts`).
+- Ce que l'interface garde dans `localStorage` (`creerMagasinMemorise` : panneaux, sections ouvertes, préréglage choisi…) dépend de son origine (`app://interface`) : une app créée avant ce changement (interface en `file://`) le perd une fois, à la mise à jour. Ce qui doit survivre à tout se garde dans le principal (`ctx.etat`, réglages).
+- Les modules du principal testés par vitest n'importent pas `electron` : le garder dans `src/main/index.ts`, `ipc.ts`, `fenetre.ts`, `menus.ts`, `systeme.ts`, `canaux.ts`, `diagnostic.ts`, `protocoles.ts` et les fichiers des briques qui en ont besoin (`secrets.ts`, `lanceur.ts`, `protocole.ts`).
 - Dépendances du principal : en `devDependencies` (empaquetées par Vite, comme chokidar) sauf les paquets qui livrent un binaire ou un module natif (`dependencies`, et `asarUnpack`).
-- Une capture (`npm run capture`) utilise un dossier de données temporaire : elle ne voit ni les réglages ni les données de l'utilisateur (sauf avec `KIT_DONNEES`).
+- Une capture (`npm run capture`) utilise un dossier de données temporaire : elle ne voit ni les réglages ni les données de l'utilisateur (sauf avec `KIT_DONNEES`). `npm run dev`, `start` et `demo` ont leur propre dossier, `{{NOM}} (dev)` : ils tournent à côté de l'app installée sans toucher à ses données ; pour y retrouver un état, le copier depuis `{{NOM}}/`.
 - La CSP interdit les styles en ligne : seules les propriétés `--x` passent par `style` (DESIGN.md § 7).
 - Curseur : la main sur tout ce qui se clique. Un `<button>` l'a d'office ; un autre élément cliquable (ligne, carte, élément de liste) prend la classe `.cliquable` (`ElementBarre` la pose seul) ; un texte sélectionnable prend `.selectionnable` (barre de texte). Règles dans `base.css`, DESIGN.md § 5.
 - `appeler()` d'un canal absent du contrat : le pont le refuse (« canal inconnu ») ; une brique non branchée n'a pas ses canaux.
-- Un protocole (`apercu://`…) se déclare **avant** que l'app soit prête : au chargement du module, importé par `src/app/main/index.ts` (que le cœur charge tôt). Une source nouvelle d'images, de sons ou de requêtes s'ajoute à la CSP de `src/renderer/index.html` (`img-src`, `media-src`, `connect-src`), sinon elle est bloquée sans bruit (voir la console).
+- Un protocole (`apercu://`…) se déclare **avant** que l'app soit prête : `declarerSchema()` de `@principal/protocoles` au chargement du module, importé par `src/app/main/index.ts` (que le cœur charge tôt) ; un import dynamique arrive trop tard (`PROTOCOLE_TARDIF`). Jamais `protocol.registerSchemesAsPrivileged` directement : un second appel remplace le premier, et le schéma déclaré ainsi perd sans bruit ses privilèges (lecture en flux, `fetch`, contexte sûr). Une source nouvelle d'images, de sons ou de requêtes s'ajoute à la CSP de `src/renderer/index.html` (`img-src`, `media-src`, `connect-src`), sinon elle est bloquée sans bruit (voir la console).
 - Réponse et événement : quand un canal **rend** le nouvel état, l'interface l'écrit dans son magasin ; si le service émet aussi un événement pour la même modification, un événement plus ancien peut arriver après et écraser la réponse. Un seul chemin par modification (la réponse, ou l'événement), ou un numéro de version que l'interface compare.
 - Un fichier ouvert par l'interface (un son en lecture, une vidéo) reste tenu par macOS : le lâcher avant de le renommer, le déplacer ou le mettre à la corbeille (`lacher()` / `reprendre()` de la brique écoute).
 - Un nom de fichier venant de l'utilisateur (renommer) : refuser `/`, `:` et les noms vides ou cachés ; ne jamais écraser un fichier existant (vérifier, puis `ErreurApp` claire).

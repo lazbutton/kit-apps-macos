@@ -1,9 +1,10 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { AFCONVERT, Ecoute } from "./ecoute";
-import { formatAudio } from "./formats";
+import { formatAudio } from "../commun/formats";
 import { picsDepuisWav } from "./pcm";
 
 /** Fichier WAV PCM minimal : `trames` valeurs par canal, entrelacées. */
@@ -51,6 +52,10 @@ describe("formats", () => {
     expect(formatAudio("/a/b.aif")?.natif).toBe(false);
     expect(formatAudio("/a/b.caf")?.libelle).toBe("CAF");
     expect(formatAudio("/a/b.txt")).toBeNull();
+    // comme path.extname : un fichier caché n'a pas d'extension ; « constructor » n'est pas un format
+    expect(formatAudio("/a/.wav")).toBeNull();
+    expect(formatAudio("/a.wav/b")).toBeNull();
+    expect(formatAudio("/a/b.constructor")).toBeNull();
   });
 });
 
@@ -114,6 +119,36 @@ describe.runIf(fs.existsSync(AFCONVERT))("Ecoute (afconvert)", () => {
     expect(fs.readFileSync(converti).subarray(0, 4).toString()).toBe("RIFF");
     await ecoute.nettoyer();
     expect(fs.existsSync(converti)).toBe(false);
+  });
+
+  it("une demande abandonnée ne laisse rien de converti, et la suivante convertit", async () => {
+    const d = temporaire();
+    const source = path.join(d, "source.wav");
+    fs.writeFileSync(source, wav([Array.from({ length: 8000 }, (_, i) => Math.sin(i / 5))]));
+    const aiff = path.join(d, "prise 1.aif");
+    execFileSync(AFCONVERT, ["-f", "AIFF", "-d", "BEI16", source, aiff]);
+    const prefixe = `kit-test-ecoute-${process.pid}-abandon-`;
+    const ecoute = new Ecoute({ cache: null, prefixe });
+    const convertis = () =>
+      fs
+        .readdirSync(os.tmpdir())
+        .filter((n) => n.startsWith(prefixe))
+        .flatMap((n) => fs.readdirSync(path.join(os.tmpdir(), n)).filter((f) => f.endsWith(".wav")));
+    try {
+      const arret = new AbortController();
+      const p = ecoute.lisible(aiff, false, arret.signal);
+      arret.abort();
+      await expect(p).rejects.toMatchObject({ name: "AbortError" });
+      expect(convertis()).toEqual([]);
+      // le lecteur : un AIFF est servi converti, un WAV tel quel
+      const converti = await ecoute.source(aiff, new URL("apercu://f/x"));
+      expect(fs.readFileSync(converti).subarray(0, 4).toString()).toBe("RIFF");
+      expect(ecoute.source(source, new URL("apercu://f/x"))).toBe(source);
+      expect(convertis()).toHaveLength(1);
+    } finally {
+      await ecoute.nettoyer();
+    }
+    expect(convertis()).toEqual([]);
   });
 
   it("dit en clair qu'un fichier est illisible", async () => {

@@ -3,12 +3,13 @@
  *  - gerer(canal, fn) : répond { ok: true, …résultat } ou { ok: false, erreur } (message en français) ;
  *  - emettre(canal, donnee) : envoie un événement à toutes les fenêtres ;
  *  - gererDe<Requetes…>() et emettreDe<Evenements…>() : les mêmes, typés sur le contrat d'une brique.
- * Seules les pages de l'app peuvent appeler un canal (l'expéditeur est vérifié).
+ * Seules les pages de l'app peuvent appeler un canal : l'origine de l'expéditeur doit être exactement celle de
+ * l'interface (app://interface) ou, en développement, celle du serveur de dev.
  */
 import path from "node:path";
-import { pathToFileURL } from "node:url";
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import type { Evenements, FormeRequetes, Requetes } from "@commun/contrat";
+import { origineAutorisee } from "./adresse-interface";
 import { journal, messageErreur } from "./journal";
 
 /** Inscrit le gestionnaire d'une requête ; TypeScript vérifie ses paramètres et son résultat. */
@@ -20,12 +21,9 @@ export type Gerer<R extends FormeRequetes<R>> = <K extends keyof R & string>(
 /** Envoie un événement à l'interface. */
 export type Emettre<E> = <K extends keyof E & string>(canal: K, donnee: E[K]) => void;
 
-const racineInterface = pathToFileURL(path.join(__dirname, "../renderer")).href;
-
 function expediteurAutorise(evt: IpcMainInvokeEvent): boolean {
-  const url = evt.senderFrame?.url ?? "";
-  const dev = process.env.ELECTRON_RENDERER_URL;
-  return (dev !== undefined && url.startsWith(dev)) || url.startsWith(racineInterface);
+  // le serveur de dev n'est jamais accepté par l'app empaquetée
+  return origineAutorisee(evt.senderFrame?.url ?? "", app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL);
 }
 
 export const gerer: Gerer<Requetes> = (canal, fn) => {

@@ -10,7 +10,7 @@ import type { Emettre, Gerer } from "./ipc";
 import type { MagasinReglages } from "./reglages";
 
 export interface ContexteApp {
-  /** Dossier des données de l'app (~/Library/Application Support/<Nom>/). */
+  /** Dossier des données de l'app (~/Library/Application Support/<Nom>/ ; « <Nom> (dev) » depuis le projet). */
   donnees: string;
   /** Réglages de l'app (schéma de src/app/commun/reglages.ts), lus et écrits par le cœur. */
   reglages: MagasinReglages;
@@ -67,7 +67,7 @@ export interface CrochetsApp {
   cheminConnu?: (chemin: string) => boolean;
   /** Lignes ajoutées au diagnostic (Aide › Copier le diagnostic) : état de la file, des outils… */
   diagnostic?: () => string;
-  /** Fermeture de l'app : arrêter proprement et tout enregistrer (au plus quelques secondes). */
+  /** Fermeture de l'app : arrêter proprement et tout enregistrer (8 s au plus : au-delà, le cœur quitte quand même). */
   fermer?: () => Promise<void>;
 }
 

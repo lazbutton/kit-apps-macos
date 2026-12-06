@@ -10,12 +10,13 @@ Des « modes » nommés que l'utilisateur choisit, duplique et modifie : un pré
 
 | Où | Quoi |
 |---|---|
-| `commun/prereglage.ts` | `Prereglage<P>`, `validerPrereglage(brut, schema)`, `identifiantLibre()`, `nomLibre()` |
+| `commun/prereglage.ts` | `Prereglage<P>`, `validerPrereglage(brut, schema)`, `identifiantLibre()`, `nomLibre()` (« Nom (copie 2) », 40 caractères au plus : le nom est coupé, jamais le suffixe) |
 | `commun/contrat.ts` | `RequetesPrereglages`, `EvenementsPrereglages` |
 | `main/prereglages.ts` | `Prereglages<P>` : intégrés + personnels, lister, lire, enregistrer, dupliquer, supprimer, `surChangement` ; `prereglagesIntegres()` |
 | `main/canaux.ts` | `brancherCanauxPrereglages(prereglages, { surSuppression })` |
-| `renderer/etat.ts` | magasins `prereglages` et `choixPrereglage` (l'actif, mémorisé) ; `usePrereglageActif()`, `choisirPrereglage()`, `dupliquerPrereglage()`, `supprimerPrereglage()` (avec « Annuler ») |
-| `renderer/FichePrereglage.tsx` | fiche de l'inspecteur : en-tête, sections de l'app (`avant`), paramètres (FormulaireSchema) |
+| `renderer/etat.ts` | magasins `prereglages` et `choixPrereglage` (l'actif, mémorisé) ; `usePrereglageActif()`, `choisirPrereglage()`, `dupliquerPrereglage()` (la copie part de la dernière version : `surAvantCopie()`), `supprimerPrereglage()` (avec « Annuler ») |
+| `renderer/FichePrereglage.tsx` | fiche de l'inspecteur : en-tête, sections de l'app (`avant`), paramètres (FormulaireSchema) ; enregistrement automatique |
+| `renderer/enregistrementDiffere.ts` | `creerEnregistrementDiffere()` : la dernière valeur part après une pause, ou tout de suite (`vider`), une seule fois |
 | `renderer/SelecteurPrereglage.tsx` | le préréglage actif dans l'en-tête, liste en menu natif |
 
 ## Brancher
@@ -52,5 +53,8 @@ Pour réagir au changement de préréglage actif (refermer un rapport ouvert…)
 - Un préréglage invalide sur disque est ignoré et signalé dans le journal ; un enregistrement invalide est refusé avec ses erreurs (en français, affichées dans la fiche).
 - Changer le schéma : les préréglages personnels existants sont réparés à la lecture (valeurs par défaut pour les champs nouveaux) ; mettre à jour les intégrés.
 - L'étiquette (`RADIO`, `WEB`…) sert au nom des fichiers produits (jeton `{etiquette}` de la brique `fichiers`).
+- La fiche enregistre 400 ms après le dernier changement, et **tout de suite** quand on la quitte : autre préréglage affiché, fiche remplacée (rapport…), fenêtre fermée. Un préréglage supprimé entre-temps n'est pas recréé ; un brouillon invalide ne part pas, et le quitter le dit dans un toast.
+- Toute copie passe par `dupliquerPrereglage()` (bouton de la fiche, + de la barre latérale, ⌘N, menu contextuel, sélecteur) et part de la dernière version : les fiches ouvertes s'y inscrivent (`surAvantCopie`) et envoient d'abord leur saisie en cours, champ nombre encore focalisé compris. Une fiche écrite par l'app s'y inscrit aussi.
+- Un champ nombre valide sa saisie à la sortie du champ (ou Entrée) ; un clic ailleurs le fait. Si l'app remplace la fiche par une action au clavier ou du programme (autre qu'une copie), appeler d'abord `(document.activeElement as HTMLElement | null)?.blur()` : sinon une saisie de nombre pas encore validée est perdue (React ignore la sortie du champ pendant qu'il retire la fiche).
 
-Tests : `main/prereglages.test.ts`.
+Tests : `main/prereglages.test.ts`, `renderer/enregistrementDiffere.test.ts`, `renderer/etat.test.ts`.

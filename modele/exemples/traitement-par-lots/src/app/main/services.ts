@@ -3,6 +3,7 @@
  * (entrées, sorties), outils externes, processus isolés, dossier surveillé. Utilisé par l'app (index.ts),
  * par l'outil en ligne de commande (cli.ts) et par les tests.
  */
+import fs from "node:fs";
 import path from "node:path";
 import type { Reglages } from "@app/commun/reglages";
 import { BINAIRES, EXTENSIONS, SCHEMA_PREREGLAGE, type ParametresPrereglage } from "@app/commun/traitement";
@@ -17,7 +18,7 @@ import type { Prereglage } from "@briques/prereglages/commun/prereglage";
 import { Prereglages } from "@briques/prereglages/main/prereglages";
 import { PoolTravailleurs, type Lanceur } from "@briques/processus-isoles/main/pool";
 import type { EtatSurveillance } from "@briques/surveillance/commun/types";
-import { MemoireTraites, Surveillance } from "@briques/surveillance/main/surveillance";
+import { MemoireTraites, Surveillance, type OptionsDemarrage, type OptionsSurveillance } from "@briques/surveillance/main/surveillance";
 import { ErreurApp } from "@principal/erreurs";
 import { MagasinEtat } from "@principal/etat";
 import { journal } from "@principal/journal";
@@ -78,6 +79,98 @@ function lireFile(fichier: string): DonneesFile | undefined {
   return { version: 1, enPause: brut.enPause === true, travaux };
 }
 
+/** Clé de comparaison d'un chemin : APFS (comme HFS+) ignore la casse et la forme Unicode des noms. */
+const cleChemin = (chemin: string) => path.resolve(chemin).normalize("NFC").toLowerCase();
+
+/** `chemin` est-il `dossier` lui-même ou dans ce dossier ? */
+function dans(chemin: string, dossier: string): boolean {
+  const c = cleChemin(chemin);
+  const d = cleChemin(dossier);
+  return c === d || c.startsWith(d.endsWith(path.sep) ? d : `${d}${path.sep}`);
+}
+
+/** Même dossier, y compris par un lien (/tmp et /private/tmp) ? */
+function memeDossier(a: string, b: string): boolean {
+  const reel = (c: string) => {
+    try {
+      return fs.realpathSync.native(c);
+    } catch {
+      return c; // absent : son chemin suffit
+    }
+  };
+  return cleChemin(a) === cleChemin(b) || cleChemin(reel(a)) === cleChemin(reel(b));
+}
+
+/**
+ * La surveillance de la brique, avec une règle de l'app : le dossier surveillé n'est jamais le dossier
+ * des sorties (`conflit` rend alors le message). Le démarrage demandé par l'utilisateur est refusé. La
+ * reprise au lancement ne l'est pas (le réglage a pu changer pendant que l'app était fermée) : comme quand
+ * les réglages créent le conflit en cours de route, la surveillance reste active et son état le signale ;
+ * rien n'y est traité tant qu'il dure (tout y passe pour une sortie), et elle reprend à sa fin (`revoir`).
+ */
+class SurveillanceApp extends Surveillance {
+  /** Le conflit au dernier `revoir` (ou à la reprise) : sa fin relance la surveillance. */
+  private enConflit = false;
+  /** Redémarrage de fin de conflit en cours : attendu avant de démarrer, d'arrêter ou de libérer. */
+  private relance: Promise<unknown> = Promise.resolve();
+  private publierEtat: (e: EtatSurveillance) => void;
+
+  constructor(
+    options: OptionsSurveillance,
+    private conflit: (dossier: string) => string | null,
+  ) {
+    super(options);
+    this.publierEtat = options.surEtat;
+  }
+
+  override async demarrer(dossier: string, prereglageId: string, demarrage?: OptionsDemarrage): Promise<EtatSurveillance> {
+    const conflit = this.conflit(dossier);
+    if (conflit) throw new ErreurApp(conflit, "SURVEILLANCE_SORTIE");
+    await this.relance;
+    this.enConflit = false;
+    return super.demarrer(dossier, prereglageId, demarrage);
+  }
+
+  override async arreter(): Promise<EtatSurveillance> {
+    await this.relance;
+    return super.arreter();
+  }
+
+  override async liberer(): Promise<void> {
+    await this.relance;
+    return super.liberer();
+  }
+
+  /** Reprise au lancement : jamais refusée pour le conflit, qui est signalé par l'état. */
+  async reprendre(dossier: string, prereglageId: string): Promise<EtatSurveillance> {
+    this.enConflit = !!this.conflit(dossier);
+    return super.demarrer(dossier, prereglageId, { existants: "traiter", attendre: true });
+  }
+
+  /**
+   * Réglages changés : le conflit a pu commencer ou finir, l'état publié le dit. À sa fin, la surveillance
+   * redémarre et traite les fichiers arrivés pendant qu'il durait, comme au retour d'un volume (l'observateur
+   * ne les a pas retenus : ils attendraient sinon le prochain lancement).
+   */
+  revoir(): void {
+    const e = this.etat();
+    if (!e.active || !e.dossier || !e.prereglageId) return;
+    const conflit = !!this.conflit(e.dossier);
+    const fin = this.enConflit && !conflit;
+    this.enConflit = conflit;
+    this.publierEtat(e);
+    if (!fin) return;
+    journal.info(`surveillance : ${e.dossier} n'est plus le dossier des sorties, reprise avec les fichiers arrivés entre-temps`);
+    this.relance = super.demarrer(e.dossier, e.prereglageId, { existants: "traiter", attendre: true }).catch((err) => journal.erreur("surveillance non reprise", err));
+  }
+
+  override etat(): EtatSurveillance {
+    const e = super.etat();
+    if (e.active && e.dossier && !e.erreur) e.erreur = this.conflit(e.dossier);
+    return e;
+  }
+}
+
 export function creerServices(dossier: string, rappels: Rappels = {}, options: OptionsServices = {}) {
   const persister = options.persister !== false;
   const reglages = options.reglages ?? new MagasinReglages(path.join(dossier, "reglages.json"));
@@ -134,28 +227,53 @@ export function creerServices(dossier: string, rappels: Rappels = {}, options: O
     },
   });
 
-  /** Un fichier ressemble-t-il à une sortie de l'app (nom, temporaire, dossier de sortie) ? */
+  /** Le dossier des sorties, si l'utilisateur en a choisi un (emplacement « Dans un dossier choisi »). */
+  function dossierDesSorties(): string | null {
+    const s = r().sortie;
+    return s.emplacement === "dossier" && s.dossier ? s.dossier : null;
+  }
+
+  /**
+   * Un fichier ressemble-t-il à une sortie de l'app (produit de ce lancement, temporaire, nom, sous-dossier
+   * ou dossier de sortie) ? `racine` : le dossier déposé ou surveillé où il a été trouvé.
+   */
   function estSortie(chemin: string, racine?: string): boolean {
     if (sorties.estProduit(chemin)) return true;
     const s = r().sortie;
     if (racine) {
       const segments = path.relative(racine, chemin).split(path.sep);
       if (s.emplacement === "sous-dossier" && segments.includes(nettoyerNom(s.sousDossier))) return true;
+      // Le dossier de sortie, seulement s'il est la racine ou l'un de ses sous-dossiers : plus haut (Bureau,
+      // dossier personnel), tout ce qu'on dépose ou surveille est dedans et serait ignoré.
+      const dossier = dossierDesSorties();
+      if (dossier && dans(dossier, racine) && dans(chemin, dossier)) return true;
     }
-    if (s.emplacement === "dossier" && s.dossier && (chemin === s.dossier || chemin.startsWith(`${s.dossier}${path.sep}`))) return true;
     const nom = path.basename(chemin);
     return prereglages.lister().some((p) => motifSortie(s.modele, p)?.test(nom));
+  }
+
+  /** Message si `dossier` est le dossier des sorties : tout ce qui y arrive passerait pour une sortie. */
+  function conflitSurveillance(dossier: string): string | null {
+    const sortie = dossierDesSorties();
+    if (!sortie || !memeDossier(dossier, sortie)) return null;
+    return `« ${path.basename(dossier)} » est le dossier des fichiers produits (Réglages › Fichiers produits) : tout ce qui y arrive serait pris pour une sortie de l'app. Surveillez un autre dossier (un sous-dossier, par exemple) ou changez l'emplacement des fichiers produits.`;
   }
 
   async function ajouterFichiers(chemins: readonly string[], prereglageId: string, origine: Origine): Promise<{ ajoutes: string[]; refus: Refus[] }> {
     const p = prereglages.lire(prereglageId);
     if (!p) throw new Error("Préréglage introuvable : choisissez-en un dans la barre latérale.");
+    // Le dossier des sorties déposé lui-même : tout son contenu passe pour des sorties, autant le dire.
+    const dossier = dossierDesSorties();
+    const estDossierDesSorties = (c: string) => !!dossier && path.isAbsolute(c) && memeDossier(c, dossier);
     // Dans un dossier déposé, les sorties d'un traitement précédent sont ignorées ; un fichier choisi
     // explicitement est traité, sauf s'il est en cours d'écriture par l'app.
-    const { fichiers, refus } = await developper(chemins, {
+    const { fichiers, refus } = await developper(chemins.filter((c) => !estDossierDesSorties(c)), {
       extensions: EXTENSIONS,
       ignorer: (c, racine) => sorties.estProduit(c) || (racine !== undefined && estSortie(c, racine)),
     });
+    for (const c of chemins.filter(estDossierDesSorties)) {
+      refus.push({ chemin: c, raison: "dossier des fichiers produits, son contenu n'est pas retraité (voir les réglages)" });
+    }
     const ajoutes: string[] = [];
     for (const f of fichiers) {
       const t = file.ajouter({ entree: f.chemin, taille: f.taille, prereglageId: p.id, prereglageNom: p.nom, origine });
@@ -218,29 +336,34 @@ export function creerServices(dossier: string, rappels: Rappels = {}, options: O
   const memoire = new MemoireTraites(persister ? path.join(dossier, "surveillance.json") : null, {
     avantEnregistrement: () => file.enregistrerMaintenant(),
   });
-  const surveillance = new Surveillance({
-    accepte: (chemin) => estAccepte(chemin, EXTENSIONS),
-    ignore: (chemin, racine) => estSortie(chemin, racine),
-    stabiliteMs: () => r().surveillance.stabiliteS * 1000,
-    scrutation: () => r().surveillance.scrutation,
-    surFichier: confierFichierSurveille,
-    surEtat: (e) => {
-      // mémorisé pour reprendre au prochain lancement
-      etat.ecrire("surveillance", e.active && e.dossier && e.prereglageId ? { dossier: e.dossier, prereglageId: e.prereglageId } : null);
-      rappels.surSurveillance?.(e);
+  const publierSurveillance = (e: EtatSurveillance) => {
+    // mémorisé pour reprendre au prochain lancement
+    etat.ecrire("surveillance", e.active && e.dossier && e.prereglageId ? { dossier: e.dossier, prereglageId: e.prereglageId } : null);
+    rappels.surSurveillance?.(e);
+  };
+  const surveillance = new SurveillanceApp(
+    {
+      accepte: (chemin) => estAccepte(chemin, EXTENSIONS),
+      ignore: (chemin, racine) => estSortie(chemin, racine),
+      stabiliteMs: () => r().surveillance.stabiliteS * 1000,
+      scrutation: () => r().surveillance.scrutation,
+      surFichier: confierFichierSurveille,
+      surEtat: publierSurveillance,
+      memoire,
     },
-    memoire,
-  });
+    conflitSurveillance,
+  );
 
   /**
    * Reprend la surveillance du dernier lancement ; les fichiers arrivés entre-temps sont traités. Un volume
-   * pas encore monté (NAS à l'ouverture de session) est attendu.
+   * pas encore monté (NAS à l'ouverture de session) est attendu. Un dossier devenu celui des sorties n'est
+   * pas refusé : la surveillance le signale et n'y traite rien tant que les réglages ne changent pas.
    */
   async function reprendreSurveillance(): Promise<void> {
     const s = etat.lire<{ dossier: string; prereglageId: string } | null>("surveillance");
     if (!s) return;
     try {
-      await surveillance.demarrer(s.dossier, prereglages.lireOuPremier(s.prereglageId).id, { existants: "traiter", attendre: true });
+      await surveillance.reprendre(s.dossier, prereglages.lireOuPremier(s.prereglageId).id);
     } catch (e) {
       journal.attention("surveillance non reprise", e);
     }
@@ -258,8 +381,12 @@ export function creerServices(dossier: string, rappels: Rappels = {}, options: O
     etat.enregistrer();
   }
 
-  // Plus de travaux simultanés : les travaux en attente démarrent sans attendre la fin d'un autre.
-  reglages.surChangement(() => file.reprendre());
+  reglages.surChangement(() => {
+    // Plus de travaux simultanés : les travaux en attente démarrent sans attendre la fin d'un autre.
+    file.reprendre();
+    // Le dossier surveillé a pu devenir le dossier des sorties ou cesser de l'être : voir SurveillanceApp.
+    surveillance.revoir();
+  });
 
   return { reglages, etat, prereglages, sorties, file, pool, gardien, outils, surveillance, memoire, binaire, ajouterFichiers, estSortie, reprendreSurveillance, fermer };
 }

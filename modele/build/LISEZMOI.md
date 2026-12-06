@@ -23,3 +23,5 @@ npm run installer -- --dock  # … et l'ajoute au Dock
 ```
 
 L'ancienne version est gardée dans `dist/precedente/`. Si l'app travaille, elle demande confirmation avant de se fermer ; sans réponse, l'installation s'arrête sans rien remplacer.
+
+L'app installée garde ses données dans `~/Library/Application Support/{{NOM}}/` ; `npm run dev`, `start` et `demo` utilisent `{{NOM}} (dev)` : les deux tournent ensemble sans se gêner, et le code en cours d'écriture ne touche jamais aux données de l'app installée.

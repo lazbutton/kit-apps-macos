@@ -160,6 +160,7 @@ Une app qui agit sur quelque chose répond toujours à l'écran à trois questio
 | Zone de dépôt | `<Depot>`, `<CadreDepot>` / `.depot`, `.zone-depot`, `.recouvrement-depot` | fichiers et dossiers glissés depuis le Finder sur toute la zone ; voile bleu en pointillés pendant le survol ; le cadre en pointillés entoure l'accueil quand il n'y a rien. |
 | Accueil | `<Accueil>` / `.accueil` | zone encore vide : icône dans un rond de 48 px, titre 20 px (le seul grand texte), une phrase, quelques points dans un encadré léger (ce que fait l'app, ce qu'elle garantit), les actions pour commencer, une note discrète. |
 | État vide | `<Vide>` / `.vide` | icône, titre, phrase qui dit quoi faire, action, note (un filtre sans résultat : « Tout afficher »). |
+| Écran d'erreur | `<LimiteErreur>`, `<EcranErreur>`, `<EcranErreurPlein>` / `.ecran-erreur` | une exception de rendu remplace l'app (ou le catalogue, le dialogue des réglages) par cet écran au lieu de vider la fenêtre, de même qu'une exception levée au chargement du code de l'app : un accueil (icône d'erreur, ce qui s'est passé, ce qui n'est pas touché), Recharger l'interface (primaire), Copier le diagnostic, le message de l'erreur en mono discret dessous (`.ecran-erreur-detail`, sélectionnable) ; l'erreur part au journal (`journal:erreur-interface`). Toute la fenêtre la déplace. Le cœur les pose (Racine, `main.tsx`, qui charge Racine à part, après le filet `composants/filet.ts`) : rien à faire dans l'app. |
 | Toast | `toast()` / `.toast` | en bas à droite, icône du type (`ok`, `attention`, `erreur`, info) ; erreur 12 s, sinon 4,5 s ; un détail, au plus une action. |
 | Dialogue | `<Dialogue>` / `.voile > .dialogue` | 560 px, sections titrées en 11 px, pied : action secondaire à gauche (`.gauche`), Annuler + un bouton primaire ; Échap ferme. |
 | Boîte de demande | `.boite` | gabarit pour une app qui dialogue avec une IA : zone de texte + pied (mode, modèle, bouton rond ↑), `.suggestions`. |
@@ -190,7 +191,7 @@ Une app qui agit sur quelque chose répond toujours à l'écran à trois questio
 | En cours | badge à anneau (progression ou rotation), étape en clair, barre de progression ; le reste de l'interface reste utilisable |
 | Résultat | Prêt (vert) / À vérifier (jaune, avec la raison) / Erreur (rouge, avec ce qu'il faut faire) / Annulé (gris) ; un mot d'abord, la raison ensuite |
 | Vide | l'accueil explique le fonctionnement et dit quoi faire ; un filtre sans résultat propose « Tout afficher » ; un inspecteur n'est jamais vide |
-| Erreur | encadré rouge qui dit ce qui s'est passé et quoi faire, code stable (`ENOENT`, `ESPACE`…), action (Relancer) ; toast pour une action refusée ; bannière dans un formulaire |
+| Erreur | encadré rouge qui dit ce qui s'est passé et quoi faire, code stable (`ENOENT`, `ESPACE`…), action (Relancer) ; toast pour une action refusée ; bannière dans un formulaire ; exception de l'interface : écran d'erreur (Recharger l'interface), erreur au journal |
 | File de travaux (brique) | En attente (horloge) → Analyse… / 42 % / Vérification… (anneau) → résultat ; Nouvel essai (jaune, l'erreur passagère dans la ligne) ; « repris après une interruption » ; en pause : titre « En pause », barre grise, Reprendre |
 
 ## 6. Rédaction

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Bibliotheque, DossierSuivi, Son } from "@app/commun/types";
 import { urlApercu } from "@briques/apercus/main/adresse";
-import { formatAudio } from "@briques/ecoute/main/formats";
+import { formatAudio } from "@briques/ecoute/commun/formats";
 import { ErreurApp } from "@principal/erreurs";
 
 /** Paquets macOS (projets, bibliothèques) : vus comme des fichiers par le Finder, on n'y descend pas. */

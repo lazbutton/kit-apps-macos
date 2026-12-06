@@ -40,6 +40,8 @@ mac:
 dmg:
   artifactName: "${productName}-${version}-${arch}.${ext}"
 electronFuses:
+  # l'interface est servie par app://interface/ (src/main/protocoles.ts) : une page file:// n'a aucun droit de plus
+  grantFileProtocolExtraPrivileges: false
   runAsNode: false
   enableCookieEncryption: true
   enableNodeOptionsEnvironmentVariable: false

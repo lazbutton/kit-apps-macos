@@ -11,7 +11,7 @@ Montrer à l'interface **les fichiers du disque** (une image, un son, une vidéo
 | Où | Quoi |
 |---|---|
 | `main/adresse.ts` | `SCHEMA_APERCU`, `urlApercu(chemin)` → `apercu://f/…`, `cheminDeUrl(url)` (null si l'adresse n'en est pas une) ; sans Electron |
-| `main/protocole.ts` | déclare le schéma **au chargement du module** ; `brancherApercus({ connu, source? })` inscrit le gestionnaire |
+| `main/protocole.ts` | déclare le schéma au cœur **au chargement du module** (`declarerSchema` de `@principal/protocoles`) ; `brancherApercus({ connu, source? })` inscrit le gestionnaire |
 | `main/servir.ts` | `servirFichier(chemin, requete, type)` : réponse 200, 206 (plage) ou 416, en flux |
 | `main/types-mime.ts` | `typeMime(chemin)` : images, sons, vidéos (sinon `application/octet-stream`) |
 
@@ -32,18 +32,18 @@ const element = { chemin, nom: path.basename(chemin), url: urlApercu(chemin) };
 
 **2. Interface.** `<img src={element.url} />`, `<audio src={element.url} />` : rien d'autre. Pour faire entendre des sons, préférer la brique `ecoute` (lecteur, forme d'onde, conversions).
 
-**3. CSP.** `src/renderer/index.html` autorise déjà `apercu:` pour `img-src` et `media-src`. Pour un `fetch()` de l'interface vers ces adresses, ajouter `apercu:` à `connect-src`.
+**3. CSP.** `src/renderer/index.html` autorise déjà `apercu:` pour `img-src` et `media-src`. Le schéma n'est pas ouvert à CORS : un `fetch()` de l'interface vers ces adresses échoue, même avec `apercu:` dans `connect-src`. Pour lire des octets dans l'interface (décoder un son…), passer par un canal IPC, comme la forme d'onde de la brique `ecoute`.
 
-**Servir une conversion** (un format que Chromium ne lit pas) : `source: (chemin, adresse) => …` rend le fichier à servir à la place ; `adresse.searchParams` porte la demande de l'interface (`?convertir` pour la brique écoute).
+**Servir une conversion** (un format que Chromium ne lit pas) : `source: (chemin, adresse, signal) => …` rend le fichier à servir à la place ; `adresse.searchParams` porte la demande de l'interface (`?convertir` pour la brique écoute) ; `signal` (facultatif) est celui de la requête (une erreur levée après son abandon n'est pas journalisée). Attention : Electron 45 ne l'abandonne pas quand une balise `<audio>` lâche la requête (vérifié) ; pour arrêter une conversion devenue inutile, s'appuyer aussi sur ce que fait l'interface (autre son choisi, lecture arrêtée).
 
 ## Garanties
 
-- Un fichier que `connu()` refuse n'est jamais lu : l'interface ne peut pas fabriquer une adresse vers `~/.ssh`.
+- Un fichier que `connu()` refuse n'est jamais lu : l'interface ne peut pas fabriquer une adresse vers `~/.ssh`. Elle n'a pas d'autre chemin vers le disque : le cœur la sert par `app://interface/` (jamais en `file://`), et la CSP ne laisse passer que `apercu:` pour les fichiers.
 - Le fichier est lu en flux, par plages : un son d'une heure ne passe pas en mémoire.
 - Rien n'est écrit : la brique ne fait que lire.
 
 ## Pièges
 
 - **`connu()` est la seule barrière** : y mettre exactement ce que l'app a trouvé ou ce que l'utilisateur a choisi (pas « tout ce qui est sous le dossier personnel »). La même fonction sert d'habitude à `cheminConnu` (Finder) et aux canaux qui reçoivent un chemin.
-- Le schéma est déclaré à l'import : un `import` dynamique ou tardif de `protocole.ts` arrive trop tard (« protocol.registerSchemesAsPrivileged should be called before app is ready »).
+- Le schéma est déclaré à l'import : un `import` dynamique ou tardif de `protocole.ts` arrive trop tard (erreur `PROTOCOLE_TARDIF` au chargement). Ne jamais appeler `protocol.registerSchemesAsPrivileged` soi-même : un second appel remplace le premier, et le schéma déclaré ainsi perd sans bruit ses privilèges (lecture en flux, `fetch`, contexte sûr) ; passer par `declarerSchema()`.
 - Un fichier réécrit sous le même nom garde son adresse : les réponses sont en `Cache-Control: no-store`, mais une `<img>` dont l'adresse ne change pas n'est pas redessinée ; ajouter un paramètre (`${url}?v=${modifie}`), que `cheminDeUrl` ignore.

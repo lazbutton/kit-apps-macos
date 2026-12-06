@@ -1,5 +1,7 @@
-/** Formats audio reconnus : libellé, type MIME, et si Chromium les lit tels quels. Sans Electron. */
-import path from "node:path";
+/**
+ * Formats audio reconnus : libellé, type MIME, et si Chromium les lit tels quels. Ni Electron ni Node : le
+ * lecteur s'en sert aussi (un format converti n'est demandé qu'à la première écoute).
+ */
 
 export interface FormatAudio {
   libelle: string;
@@ -25,9 +27,18 @@ const FORMATS: Record<string, FormatAudio> = {
   caf: { libelle: "CAF", mime: "audio/x-caf", natif: false },
 };
 
+/** Extension d'un chemin, sans point, en minuscules (comme path.extname : rien pour « .cache » ou « nom. »). */
+function extension(chemin: string): string {
+  const nom = chemin.slice(chemin.lastIndexOf("/") + 1);
+  const point = nom.lastIndexOf(".");
+  return point > 0 ? nom.slice(point + 1).toLowerCase() : "";
+}
+
 /** Format d'un fichier audio d'après son extension ; null si ce n'est pas un format audio connu. */
 export function formatAudio(chemin: string): FormatAudio | null {
-  return FORMATS[path.extname(chemin).slice(1).toLowerCase()] ?? null;
+  const e = extension(chemin);
+  // hasOwn : « son.constructor » n'est pas un format
+  return Object.hasOwn(FORMATS, e) ? FORMATS[e] : null;
 }
 
 /** Les extensions reconnues (sans point), pour trouver les fichiers audio d'un dossier. */

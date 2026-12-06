@@ -67,8 +67,9 @@ export function slug(texte: string): string {
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 34);
+    .replace(/^-+/, "")
+    .slice(0, 34)
+    .replace(/-+$/, "");
   return s || "prereglage";
 }
 
@@ -76,18 +77,29 @@ export function slug(texte: string): string {
 export function identifiantLibre(nom: string, pris: ReadonlySet<string>): string {
   const base = slug(nom);
   if (!pris.has(base)) return base;
-  for (let i = 2; ; i++) {
+  for (let i = 2; i <= pris.size + 2; i++) {
     const candidat = `${base}-${i}`;
     if (!pris.has(candidat)) return candidat;
   }
+  throw new Error("Aucun identifiant libre pour le préréglage.");
 }
 
-/** Premier nom libre : « Copie (copie) », « Copie (copie 2) »… */
+/**
+ * Premier nom libre : « Copie (copie) », « Copie (copie 2) »… (40 caractères au plus). Le nom est coupé
+ * avant le suffixe, qui reste entier : les candidats sont tous distincts, l'un d'eux est forcément libre.
+ */
 export function nomLibre(nom: string, pris: ReadonlySet<string>): string {
-  const base = `${nom} (copie)`.slice(0, 40);
+  const avec = (suffixe: string) =>
+    nom
+      .slice(0, 40 - suffixe.length)
+      .replace(/[\uD800-\uDBFF]$/, "") // pas de demi-caractère (émoji coupé)
+      .trimEnd() + suffixe;
+  const base = avec(" (copie)");
   if (!pris.has(base)) return base;
-  for (let i = 2; ; i++) {
-    const candidat = `${nom} (copie ${i})`.slice(0, 40);
+  // plus de candidats distincts que de noms pris : l'un d'eux est libre (la borne interdit toute boucle sans fin)
+  for (let i = 2; i <= pris.size + 2; i++) {
+    const candidat = avec(` (copie ${i})`);
     if (!pris.has(candidat)) return candidat;
   }
+  throw new Error("Aucun nom libre pour la copie du préréglage.");
 }

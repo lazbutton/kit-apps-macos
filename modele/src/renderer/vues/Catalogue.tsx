@@ -21,6 +21,7 @@ import { FormeOnde } from "../composants/FormeOnde";
 import { FormulaireSchema } from "../composants/FormulaireSchema";
 import { Icone, NOMS_ICONES, type NomIcone } from "../composants/Icone";
 import { Badge, Etiquette, PastilleNiveau, Point, Progression } from "../composants/Indicateurs";
+import { EcranErreur } from "../composants/LimiteErreur";
 import { Ligne, ListeLignes } from "../composants/Lignes";
 import { NomFichier } from "../composants/NomFichier";
 import { Puce } from "../composants/Puce";
@@ -443,6 +444,17 @@ function Accueils() {
   );
 }
 
+// une vraie erreur de rendu ressemble à ceci (message du moteur JavaScript, en anglais)
+const ERREUR_DEMO = new TypeError("Cannot read properties of undefined (reading 'duree')");
+
+function EcranErreurDemo() {
+  return (
+    <div className="encart">
+      <EcranErreur erreur={ERREUR_DEMO} onRecharger={() => toast("Ici, l'interface serait rechargée.")} />
+    </div>
+  );
+}
+
 const LIGNES_DEMO = [
   { id: "a", nom: "Compte rendu du 26 novembre", detail: "Publié · 3 min de lecture", fin: "il y a 2 h", ton: "ok" as const, icone: "ok" as const },
   { id: "b", nom: "Interview de Léa Martin", detail: "À vérifier · 12 Mo", fin: "hier", ton: "attention" as const, icone: "attention" as const },
@@ -675,6 +687,12 @@ const COMPOSANTS: SectionCatalogue[] = [
   { titre: "Chiffres clés et clavier", source: "composants/Chiffres.tsx, Touche.tsx", description: "Trois ou quatre valeurs d'un coup d'œil ; les touches à connaître.", Contenu: ChiffresEtClavier },
   { titre: "Fiche (inspecteur)", source: "composants/Fiche.tsx, Section.tsx", description: "En-tête d'une fiche (titre renommable : survolez-le), sections repliables, informations, journal.", Contenu: Fiche },
   { titre: "Accueil et état vide", source: "composants/Accueil.tsx, Depot.tsx, Vide.tsx", Contenu: Accueils },
+  {
+    titre: "Écran d'erreur",
+    source: "composants/LimiteErreur.tsx",
+    description: "Ce qui remplace l'interface quand un composant lève une exception (LimiteErreur) : l'erreur part au journal, on recharge l'interface.",
+    Contenu: EcranErreurDemo,
+  },
   { titre: "Toasts et dialogue", source: "etat/toasts.ts, composants/Dialogue.tsx", Contenu: ToastsEtDialogue },
   { titre: "Icônes", source: "composants/Icone.tsx", Contenu: Icones },
 ];

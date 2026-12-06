@@ -1,7 +1,8 @@
 /**
  * ⚠ PROPRE À L'APP — état de l'interface : la bibliothèque reçue du principal, ce qu'on regarde (vue,
  * recherche, tri), le son choisi, et les actions (suivre un dossier, actualiser, Finder). Le lecteur (brique
- * écoute) tient toujours le son choisi, prêt à partir (Espace).
+ * écoute) tient toujours le son choisi, prêt à partir (Espace) : un WAV est préchargé, un AIFF n'est
+ * converti qu'à la première écoute (parcourir la liste ne remplit pas le disque).
  */
 import { useMemo } from "react";
 import type { Bibliotheque, Son } from "@app/commun/types";
@@ -68,7 +69,8 @@ export function libelleVue(v: Vue, b: Bibliotheque): string {
 
 /**
  * Le son choisi change : pendant une écoute (et si l'écoute en continu est active), on le fait entendre ;
- * sinon le lecteur le tient, prêt à partir, sans interrompre une écoute en cours.
+ * sinon le lecteur le tient, prêt à partir, sans interrompre une écoute en cours. Le tenir ne convertit
+ * rien : la brique attend la première écoute pour les formats que Chromium ne lit pas.
  */
 export function surChoix(): void {
   const s = sonDe(selection.lire().id);

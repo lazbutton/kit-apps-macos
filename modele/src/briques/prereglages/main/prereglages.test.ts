@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { SchemaObjet } from "@commun/schema";
-import { validerPrereglage } from "../commun/prereglage";
+import { identifiantLibre, MOTIF_ID, nomLibre, validerPrereglage } from "../commun/prereglage";
 import { Prereglages, prereglagesIntegres, type OptionsPrereglages } from "./prereglages";
 
 const dossier = fs.mkdtempSync(path.join(os.tmpdir(), "kit-prereglages-"));
@@ -68,6 +68,50 @@ describe("préréglages", () => {
     expect(() => magasin.enregistrer({ ...copie, etiquette: "pas d'espace" })).toThrow(/étiquette/);
     magasin.supprimer(copie.id);
     expect(new Prereglages(dossier, OPTIONS).lire(copie.id)).toBeUndefined();
+  });
+
+  it("trouve un nom libre de 40 caractères au plus, même pour un nom déjà au maximum", () => {
+    const a = (n: number) => "a".repeat(n);
+    expect(nomLibre("Interview", new Set())).toBe("Interview (copie)");
+    expect(nomLibre("Interview", new Set(["Interview (copie)"]))).toBe("Interview (copie 2)");
+    // le nom est coupé avant le suffixe, qui reste entier ; ni espace en trop, ni émoji coupé en deux
+    expect(nomLibre(a(40), new Set())).toBe(`${a(32)} (copie)`);
+    expect(nomLibre(`${a(31)} bbbbbbbb`, new Set())).toBe(`${a(31)} (copie)`);
+    expect(nomLibre(`${a(31)}🎙bbbbbb`, new Set())).toBe(`${a(31)} (copie)`);
+
+    // autrefois : boucle sans fin (tous les candidats coupés à 40 caractères étaient identiques)
+    const pris = new Set<string>([a(40)]);
+    for (let i = 0; i < 12; i++) {
+      const nom = nomLibre(a(40), pris);
+      expect(nom.length).toBeLessThanOrEqual(40);
+      expect(pris.has(nom)).toBe(false);
+      pris.add(nom);
+    }
+    expect(pris.has(`${a(30)} (copie 2)`)).toBe(true);
+    expect(pris.has(`${a(29)} (copie 12)`)).toBe(true);
+  });
+
+  it("trouve un identifiant libre et valide", () => {
+    const pris = new Set<string>();
+    for (let i = 0; i < 12; i++) {
+      const id = identifiantLibre("Un très long nom de préréglage — pour la radio (copie)", pris);
+      expect(id).toMatch(MOTIF_ID);
+      expect(pris.has(id)).toBe(false);
+      pris.add(id);
+    }
+    expect(identifiantLibre("Mastering pour la diffusion radio — (copie)", new Set())).toBe("mastering-pour-la-diffusion-radio");
+  });
+
+  it("duplique plusieurs fois un préréglage au nom de 40 caractères", () => {
+    const magasin = new Prereglages(dossier, OPTIONS);
+    const source = magasin.enregistrer({ ...magasin.lister()[0], id: "nom-maximal", nom: "N".repeat(40), integre: false });
+    const copies = [1, 2, 3, 4].map(() => magasin.dupliquer(source.id));
+    const noms = copies.map((c) => c.nom);
+    expect(new Set(noms).size).toBe(4);
+    expect(noms.every((n) => n.length <= 40)).toBe(true);
+    expect(noms[0]).toBe(`${"N".repeat(32)} (copie)`);
+    expect(noms[3]).toBe(`${"N".repeat(30)} (copie 4)`);
+    for (const c of [...copies, source]) magasin.supprimer(c.id);
   });
 
   it("valide l'enveloppe et les paramètres de l'app", () => {

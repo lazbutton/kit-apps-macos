@@ -27,7 +27,7 @@ npm run arret-brutal -- ~/Sons/long.wav    # … avec de vrais fichiers (assez l
 | `src/app/commun/traitement.ts` | ⚠ ce que l'app accepte (`EXTENSIONS`, `DESCRIPTION_ENTREES`), ses outils (`BINAIRES`), ses secrets, `SCHEMA_PREREGLAGE`, `JETONS_NOM` |
 | `src/app/commun/reglages.ts` | réglages : sections des briques (sortie, traitement, surveillance, avancé, outils) |
 | `src/app/commun/contrat.ts` | canaux : ceux des six briques |
-| `src/app/main/services.ts` | assemble les briques **sans Electron** (utilisé par l'app, `cli.ts` et les tests) |
+| `src/app/main/services.ts` | assemble les briques **sans Electron** (utilisé par l'app, `cli.ts` et les tests) ; ce que l'app prend pour ses sorties (`estSortie`) ; tests dans `services.test.ts` |
 | `src/app/main/index.ts` | `creerApp` : services, canaux des briques, menus, activité (Dock, veille, confirmation), diagnostic, démonstration, fermeture |
 | `src/app/main/traitement/` | ⚠ `traiter()` en trois étapes et `controles.ts` (une fonction pure par règle) ; tests de bout en bout |
 | `src/app/main/travailleur.ts` | point d'entrée des processus de traitement isolés |
@@ -36,6 +36,12 @@ npm run arret-brutal -- ~/Sons/long.wav    # … avec de vrais fichiers (assez l
 | `src/app/renderer/App.tsx`, `vues/` | barre latérale (préréglages, dossier surveillé), centre (en-tête, accueil, carte du lot, file), inspecteur (rapport ou fiche du préréglage) |
 | `src/app/renderer/etat.ts` | ce qui relie les briques dans l'interface (ajouter avec le préréglage actif, actions des menus) |
 | `ressources/prereglages/*.json` | ⚠ préréglages intégrés (lecture seule ; un test vérifie qu'ils sont valides) |
+
+## Sorties ignorées
+
+Dans un dossier déposé ou surveillé, l'app ne retraite pas ses sorties : fichiers produits pendant ce lancement et temporaires, noms faits par le modèle (`{nom}_{etiquette}`…), sous-dossier de sortie, et le dossier choisi (« Dans un dossier choisi ») **s'il est le dossier parcouru ou l'un de ses sous-dossiers**. Plus haut (Bureau, dossier personnel), il n'écarte rien : un dossier déposé ou surveillé à l'intérieur est traité normalement, ses sorties vont dans le dossier choisi.
+
+Le dossier choisi lui-même, déposé, est refusé avec sa raison ; surveillé, son démarrage est refusé (`SURVEILLANCE_SORTIE`) : tout ce qui y arrive passerait pour une sortie. S'il le devient par les réglages, pendant la surveillance ou pendant que l'app était fermée, la surveillance reste active (elle reprend au lancement) et le signale (barre latérale, dialogue, diagnostic) ; rien n'y est traité tant que cela dure. Dès que les sorties vont ailleurs, elle redémarre et traite les fichiers arrivés entre-temps, comme au retour d'un volume. Un de ses sous-dossiers se surveille sans problème.
 
 ## Changer le traitement
 

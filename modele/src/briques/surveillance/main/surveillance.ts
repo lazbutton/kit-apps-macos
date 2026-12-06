@@ -5,8 +5,10 @@
  *    du Finder pas encore finie (date de création au 24/01/1984) est laissée de côté jusqu'à sa fin ;
  *  - les fichiers produits par l'app (et son sous-dossier de sortie) sont ignorés : pas de boucle ;
  *  - chaque version d'un fichier n'est traitée qu'une fois (chemin + taille + date de modification,
- *    mémorisés sur disque) ; elle n'est notée qu'après avoir été confiée à l'app (surFichier), et la
- *    mémoire n'est écrite qu'après `avantEnregistrement` : un arrêt brutal ne perd aucun fichier ;
+ *    mémorisés sur disque, une version par chemin) ; elle n'est notée qu'après avoir été confiée à l'app
+ *    (surFichier), et la mémoire n'est écrite qu'après `avantEnregistrement` : un arrêt brutal ne perd
+ *    aucun fichier ; un chemin n'est oublié que s'il a disparu du dossier (vérifié à chaque reprise, sauf
+ *    si plus de la moitié manquent : dossier vide ou contenu injoignable, rien n'est oublié) ;
  *  - volumes réseau (SMB, AFP, NFS…) : le Mac n'y signale pas les changements, ils sont scrutés ;
  *  - dossier disparu (volume déconnecté) : la surveillance attend son retour et reprend seule ;
  *  - au lancement, les fichiers arrivés pendant que l'app était fermée sont traités ; si le volume n'est
@@ -19,9 +21,15 @@ import type { EtatSurveillance } from "../commun/types";
 import { journal, messageErreur } from "@principal/journal";
 import { executer } from "@briques/outils-externes/main/processus";
 import { ecrireJson, lireJson } from "@principal/stockage";
+import { pluriel } from "@commun/format";
 
 export interface OptionsMemoire {
-  /** Nombre de fichiers retenus (les plus anciens sont oubliés). */
+  /**
+   * Borne de sécurité : nombre de chemins retenus au plus (100 000 par défaut). Au-delà, sont oubliés
+   * d'abord les fichiers signalés disparus, puis ceux vus le moins récemment (notés ou trouvés présents
+   * à une reprise) : ceux d'un ancien dossier surveillé avant ceux du dossier courant. Si le dossier
+   * contient à lui seul plus de fichiers que la borne, les plus anciens seraient retraités à la reprise.
+   */
   max?: number;
   /**
    * Appelé juste avant d'écrire la mémoire sur disque : l'app y enregistre ce qu'elle a fait des fichiers
@@ -31,44 +39,94 @@ export interface OptionsMemoire {
   avantEnregistrement?: () => void;
 }
 
-/** Mémoire des fichiers déjà vus (bornée aux 20 000 derniers). */
+/** Clé « chemin|taille|date » → [chemin, version « taille|date »] (le chemin peut contenir « | »). */
+function decouper(cle: string): [string, string] | null {
+  const j = cle.lastIndexOf("|", cle.lastIndexOf("|") - 1);
+  return j > 0 ? [cle.slice(0, j), cle.slice(j + 1)] : null;
+}
+
+/**
+ * Mémoire des fichiers déjà vus : une version par chemin (taille + date de modification), remplacée à
+ * chaque nouvelle version. Un chemin n'est oublié que s'il a disparu du dossier (élagage à la reprise,
+ * `oublier`), ou au-delà de la borne de sécurité (`OptionsMemoire.max`).
+ * Sur disque : la liste des clés « chemin|taille|date », du moins récemment vu au plus récent. C'est le
+ * format d'avant, où un chemin pouvait avoir plusieurs versions : relu, il garde la dernière de chacun.
+ */
 export class MemoireTraites {
-  private cles: string[];
-  private ensemble: Set<string>;
+  /** Chemin → version, du moins récemment vu au plus récent (ordre d'insertion de la Map). */
+  private versions = new Map<string, string>();
+  /** Chemins signalés disparus pendant la surveillance : oubliés les premiers si la borne est atteinte. */
+  private disparus = new Set<string>();
   private minuterie: NodeJS.Timeout | undefined;
   private max: number;
+  private pleine = false;
 
   constructor(
     private fichier: string | null,
     private options: OptionsMemoire = {},
   ) {
-    const max = (this.max = options.max ?? 20_000);
+    this.max = options.max ?? 100_000;
     const brut = fichier ? lireJson(fichier) : undefined;
-    this.cles = Array.isArray(brut) ? brut.filter((c): c is string => typeof c === "string").slice(-max) : [];
-    this.ensemble = new Set(this.cles);
+    for (const cle of Array.isArray(brut) ? brut : []) {
+      const v = typeof cle === "string" ? decouper(cle) : null;
+      if (v) this.placer(v[0], v[1]);
+    }
+    this.borner();
   }
 
   static cle(chemin: string, stats: { size: number; mtimeMs: number }): string {
     return `${chemin}|${stats.size}|${Math.round(stats.mtimeMs)}`;
   }
 
-  connait(cle: string): boolean {
-    return this.ensemble.has(cle);
+  /** Nombre de chemins retenus. */
+  get taille(): number {
+    return this.versions.size;
   }
 
+  connait(cle: string): boolean {
+    const v = decouper(cle);
+    return !!v && this.versions.get(v[0]) === v[1];
+  }
+
+  /** Note une version : elle remplace la précédente du même chemin. */
   noter(cle: string): void {
-    if (this.ensemble.has(cle)) return;
-    this.cles.push(cle);
-    this.ensemble.add(cle);
-    if (this.cles.length > this.max) this.ensemble.delete(this.cles.shift()!);
-    // au plus une écriture par seconde, même si des fichiers arrivent sans arrêt
-    this.minuterie ??= setTimeout(() => {
-      try {
-        this.enregistrer();
-      } catch (e) {
-        journal.erreur("surveillance : mémoire des fichiers vus non enregistrée", e);
-      }
-    }, 1000);
+    const v = decouper(cle);
+    if (!v || this.versions.get(v[0]) === v[1]) return;
+    this.placer(v[0], v[1]);
+    this.borner();
+    this.planifier();
+  }
+
+  /** Fichiers retenus dans `dossier` et ses sous-dossiers : [chemin, version]. */
+  retenusDans(dossier: string): [string, string][] {
+    const prefixe = path.join(dossier, path.sep);
+    return [...this.versions].filter(([chemin]) => chemin.startsWith(prefixe));
+  }
+
+  /** Chemins trouvés présents (parcours complet d'une reprise) : vus à l'instant, oubliés en dernier. */
+  confirmer(chemins: Iterable<string>): void {
+    for (const chemin of chemins) {
+      const version = this.versions.get(chemin);
+      if (version !== undefined) this.placer(chemin, version);
+    }
+  }
+
+  /** Chemin signalé disparu (sans certitude : volume déconnecté…) : oublié le premier si la borne est atteinte. */
+  disparu(chemin: string): void {
+    if (this.versions.has(chemin)) this.disparus.add(chemin);
+  }
+
+  /** Oublie des fichiers disparus, si leur version n'a pas changé depuis ; rend le nombre d'oubliés. */
+  oublier(fichiers: [chemin: string, version: string][]): number {
+    let n = 0;
+    for (const [chemin, version] of fichiers) {
+      if (this.versions.get(chemin) !== version) continue;
+      this.versions.delete(chemin);
+      this.disparus.delete(chemin);
+      n++;
+    }
+    if (n) this.planifier();
+    return n;
   }
 
   /** Écrit la mémoire sur disque, après `avantEnregistrement` (qui peut lever : rien n'est alors écrit). */
@@ -77,7 +135,41 @@ export class MemoireTraites {
     this.minuterie = undefined;
     if (!this.fichier) return;
     this.options.avantEnregistrement?.();
-    ecrireJson(this.fichier, this.cles);
+    ecrireJson(this.fichier, Array.from(this.versions, ([chemin, version]) => `${chemin}|${version}`));
+  }
+
+  /** Place le chemin en dernier (le plus récemment vu). */
+  private placer(chemin: string, version: string): void {
+    this.versions.delete(chemin);
+    this.versions.set(chemin, version);
+    this.disparus.delete(chemin);
+  }
+
+  /** Borne de sécurité : oublie d'abord les chemins signalés disparus, puis les moins récemment vus. */
+  private borner(): void {
+    if (this.versions.size <= this.max) return;
+    if (!this.pleine) journal.attention(`surveillance : plus de ${this.max} fichiers retenus, les moins récemment vus sont oubliés`);
+    this.pleine = true;
+    for (const chemin of this.disparus) {
+      if (this.versions.size <= this.max) return;
+      this.versions.delete(chemin);
+      this.disparus.delete(chemin);
+    }
+    for (const chemin of this.versions.keys()) {
+      if (this.versions.size <= this.max) return;
+      this.versions.delete(chemin);
+    }
+  }
+
+  /** Au plus une écriture par seconde, même si des fichiers arrivent sans arrêt. */
+  private planifier(): void {
+    this.minuterie ??= setTimeout(() => {
+      try {
+        this.enregistrer();
+      } catch (e) {
+        journal.erreur("surveillance : mémoire des fichiers vus non enregistrée", e);
+      }
+    }, 1000);
   }
 }
 
@@ -129,7 +221,8 @@ export interface OptionsSurveillance {
   /**
    * Un nouveau fichier (ou une nouvelle version d'un fichier) stable est arrivé : l'app le prend en charge
    * (le confie à sa file). Il n'est noté comme vu qu'au retour (promesse tenue) ; s'il lève, il n'est pas
-   * noté et sera repris à son prochain changement ou au prochain démarrage. Ce qui est fait ici doit être
+   * noté et sera repris à son prochain changement ou au prochain démarrage. Si une version plus récente
+   * arrive pendant le rappel, seule celle-ci sera notée (à son propre retour). Ce qui est fait ici doit être
    * sur disque avant la mémoire : voir `OptionsMemoire.avantEnregistrement`.
    * `modifieLe` (date de modification, ms) distingue deux versions de même taille (ré-export, copie qui
    * préalloue le fichier) : comparer la taille seule ne suffit pas pour reconnaître une version déjà confiée.
@@ -166,6 +259,8 @@ export class Surveillance {
   private generation = 0;
   /** Versions confiées à l'app dont le rappel n'est pas encore revenu (pas de doublon entre-temps). */
   private enCours = new Set<string>();
+  /** Chemins dont un rappel est en cours : dernière version reçue (la seule qui sera notée), rappels en cours. */
+  private recues = new Map<string, { derniere: string; rappels: number }>();
   /** Que faire des fichiers présents quand le dossier (ré)apparaît. */
   private existantsAuRetour: OptionsDemarrage["existants"] = "traiter";
 
@@ -240,6 +335,10 @@ export class Surveillance {
     // « change » : une copie qui reprend après une pause (SMB…) donne une nouvelle version, stable à son tour
     observateur.on("add", (chemin) => void this.recevoir(chemin));
     observateur.on("change", (chemin) => void this.recevoir(chemin));
+    // seulement un indice (un volume qui se déconnecte fait tout disparaître) : rien n'est oublié ici
+    observateur.on("unlink", (chemin) => this.options.memoire.disparu(chemin));
+    // une fois le dossier parcouru, on sait quels fichiers il contient : la mémoire oublie les disparus
+    observateur.once("ready", () => void this.elaguer(observateur, dossier, generation));
     observateur.on("error", (e) => {
       journal.erreur("surveillance", e);
       this.courant.erreur = messageErreur(e);
@@ -276,6 +375,41 @@ export class Surveillance {
     }, this.options.intervalleSante ?? 5000);
   }
 
+  /**
+   * Élagage de la mémoire à chaque reprise (lancement, retour du volume), une fois le dossier parcouru :
+   * les fichiers trouvés sont confirmés (oubliés en dernier si la borne est atteinte) ; un fichier retenu
+   * que le parcours n'a pas trouvé n'est oublié que si le disque confirme qu'il n'existe plus. Rien n'est
+   * oublié si le dossier disparaît entre-temps (volume déconnecté pendant la vérification), ni si plus de
+   * la moitié des fichiers retenus manquent : dossier vide ou contenu injoignable (point de montage resté
+   * vide sans son volume, /Volumes/X resté après une coupure) ; une reprise suivante élaguera.
+   */
+  private async elaguer(observateur: FSWatcher, dossier: string, generation: number): Promise<void> {
+    const memoire = this.options.memoire;
+    const trouves = new Set<string>();
+    for (const [repertoire, noms] of Object.entries(observateur.getWatched())) {
+      for (const nom of noms) trouves.add(path.join(repertoire, nom));
+    }
+    memoire.confirmer(trouves);
+    const retenus = memoire.retenusDans(dossier);
+    const absents = retenus.filter(([chemin]) => !trouves.has(chemin));
+    const toujours = () => generation === this.generation && this.observateur === observateur && estDossier(dossier);
+    const disparus: [string, string][] = [];
+    // par paquets : quelques milliers de vérifications sur un volume réseau ne bloquent rien
+    for (let i = 0; i < absents.length; i += 64) {
+      if (!toujours()) return;
+      const paquet = absents.slice(i, i + 64);
+      const existe = await Promise.all(paquet.map(([chemin]) => fs.promises.stat(chemin).then(() => true, (e: NodeJS.ErrnoException) => e.code !== "ENOENT" && e.code !== "ENOTDIR")));
+      paquet.forEach((fichier, j) => existe[j] || disparus.push(fichier));
+    }
+    if (!toujours()) return;
+    if (disparus.length * 2 > retenus.length) {
+      journal.info(`surveillance : ${pluriel(disparus.length, "fichier retenu introuvable", "fichiers retenus introuvables")} sur ${retenus.length} dans ${dossier} (volume pas encore monté ?) : la mémoire n'en oublie aucun`);
+      return;
+    }
+    const n = memoire.oublier(disparus);
+    if (n) journal.info(`surveillance : ${pluriel(n, "fichier disparu oublié", "fichiers disparus oubliés")} par la mémoire`);
+  }
+
   /** Mémorise les fichiers déjà présents sans les traiter : seuls les nouveaux arrivants le seront. */
   private memoriserExistants(dossier: string): void {
     let entrees: fs.Dirent[] = [];
@@ -304,9 +438,14 @@ export class Surveillance {
     // copie du Finder pas finie : rien n'est noté, le « change » de la fin de copie la présentera de nouveau
     if (copieFinderEnCours(s)) return;
     const cle = MemoireTraites.cle(chemin, s);
+    // c'est désormais la version sur disque : un rappel en cours pour une version plus ancienne ne la notera pas
+    const suivi = this.recues.get(chemin) ?? { derniere: cle, rappels: 0 };
+    suivi.derniere = cle;
     if (this.options.memoire.connait(cle) || this.enCours.has(cle)) return;
     const generation = this.generation;
     this.enCours.add(cle);
+    suivi.rappels++;
+    this.recues.set(chemin, suivi);
     try {
       // d'abord confié à l'app, ensuite seulement noté (voir OptionsMemoire.avantEnregistrement)
       await this.options.surFichier(chemin, s.size, prereglageId, s.mtimeMs);
@@ -315,8 +454,11 @@ export class Surveillance {
       return;
     } finally {
       this.enCours.delete(cle);
+      if (--suivi.rappels === 0) this.recues.delete(chemin);
     }
-    this.options.memoire.noter(cle);
+    // une version plus récente est arrivée pendant le rappel : elle seule sera notée (à son propre retour),
+    // sinon la mémoire garderait une version qui n'est plus sur disque, et la récente serait retraitée
+    if (suivi.derniere === cle) this.options.memoire.noter(cle);
     if (generation !== this.generation) return;
     this.courant.traites++;
     this.publier();

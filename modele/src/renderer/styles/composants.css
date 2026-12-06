@@ -1031,6 +1031,18 @@ details[open] > summary .chevron {
   color: var(--texte-discret);
   font-size: var(--t-sm);
 }
+
+/* écran d'erreur (LimiteErreur) : toute la fenêtre, l'accueil au centre, le message de l'erreur dessous */
+.ecran-erreur {
+  display: flex;
+  height: 100%;
+}
+.ecran-erreur-detail {
+  display: inline-block;
+  max-width: 480px;
+  overflow-wrap: anywhere;
+  -webkit-app-region: no-drag;
+}
 .recouvrement-depot {
   position: absolute;
   inset: var(--e-4);

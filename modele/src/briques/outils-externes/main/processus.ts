@@ -6,8 +6,8 @@
  *   await executerOuEchouer(…)   // lève ErreurExecution (dernières lignes d'erreur) si le code n'est pas 0
  */
 import { spawn } from "node:child_process";
-import type { Readable } from "node:stream";
-import { ErreurApp, erreurAnnulation, estAnnulation } from "@principal/erreurs";
+import { finished, type Readable } from "node:stream";
+import { ErreurApp, erreurAnnulation, estAnnulation, expliquer } from "@principal/erreurs";
 
 export interface OptionsExecution {
   args?: readonly string[];
@@ -15,11 +15,19 @@ export interface OptionsExecution {
   env?: NodeJS.ProcessEnv;
   /** Annulation : le processus reçoit SIGTERM, puis SIGKILL après 2 s ; la promesse est rejetée (AbortError). */
   signal?: AbortSignal;
-  /** Entrée standard : texte, octets ou flux (ex. fs.createReadStream). */
+  /**
+   * Entrée standard : texte, octets ou flux (ex. fs.createReadStream). Un flux en erreur arrête l'outil
+   * (erreur LECTURE) ; après un échec, il est fermé.
+   */
   entree?: string | Buffer | Readable;
   /** Appelée pour chaque ligne de la sortie (stdout) ou des erreurs (stderr), y compris les lignes terminées par \r. */
   surLigne?: (ligne: string, flux: "sortie" | "erreur") => void;
-  /** Flux de sortie brut à rediriger (ex. vers un fichier) ; la sortie n'est alors pas conservée en texte. */
+  /**
+   * Flux de sortie brut à rediriger (ex. vers un fichier) ; la sortie n'est alors pas conservée en texte.
+   * La promesse attend qu'il ait tout écrit (seulement écrit : la sortie d'une empreinte ou d'un PassThrough
+   * peut être lue après), sauf annulation ou délai ; s'il échoue (disque plein, volume coupé), l'outil est
+   * arrêté (erreur ECRITURE).
+   */
   versFlux?: NodeJS.WritableStream;
   /** Délai maximal en millisecondes. */
   delaiMs?: number;
@@ -38,16 +46,38 @@ export interface ResultatExecution {
 /**
  * Échec d'un outil externe, avec un code stable : OUTIL (code de sortie non nul), DELAI_OUTIL,
  * OUTIL_ABSENT, LANCEMENT, LECTURE (entrée illisible), ECRITURE (sortie impossible à écrire).
+ * LECTURE et ECRITURE sont passagères si l'erreur du système l'est (volume réseau coupé, EIO…).
  */
 export class ErreurExecution extends ErreurApp {
   constructor(
     message: string,
     code: string,
     readonly resultat?: ResultatExecution,
+    options: { transitoire?: boolean; cause?: unknown } = {},
   ) {
-    super(message, code);
+    super(message, code, options);
     this.name = "ErreurExecution";
   }
+}
+
+/**
+ * Erreur d'un flux d'entrée ou de sortie, dite en français ; passagère si réessayer a des chances de réussir.
+ * Une erreur déjà claire (ErreurApp levée par le flux de l'appelant, annulation) est rendue telle quelle.
+ */
+function erreurDeFlux(commande: string, e: unknown, code: "LECTURE" | "ECRITURE", resultat?: ResultatExecution): Error {
+  if (e instanceof ErreurApp || estAnnulation(e)) return e as Error;
+  const nom = commande.split("/").pop();
+  const { message, transitoire } = expliquer(e);
+  // deux cas que expliquer() ne dit pas en français
+  const errno = (e as NodeJS.ErrnoException | undefined)?.code;
+  const deconnecte = errno === "ENOTCONN";
+  const detail = deconnecte
+    ? "Le volume réseau n'est plus connecté."
+    : errno === "ERR_STREAM_PREMATURE_CLOSE"
+      ? "Le flux a été fermé avant la fin."
+      : message;
+  const quoi = code === "LECTURE" ? "lecture de l'entrée impossible" : "écriture de la sortie impossible";
+  return new ErreurExecution(`${nom} : ${quoi}. ${detail}`, code, resultat, { transitoire: transitoire || deconnecte, cause: e });
 }
 
 type Observateur = (evenement: "lance" | "fini" | "activite", pid: number) => void;
@@ -109,9 +139,12 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
     let sortie = "";
     let erreurs = "";
     let fini = false;
-    let raisonArret: "annulation" | "delai" | null = null;
+    let ferme = false; // l'outil est fini (événement close), même si la promesse attend encore versFlux
+    let raisonArret: "annulation" | "delai" | "flux" | null = null;
+    let echec: { erreur: unknown; code: "LECTURE" | "ECRITURE" } | null = null;
     let minuterieKill: NodeJS.Timeout | undefined;
     let minuterieDelai: NodeJS.Timeout | undefined;
+    let conclure: (() => void) | null = null; // posée à la fermeture de l'outil
 
     // Groupe de processus à part (detached) : l'arrêt touche aussi les sous-processus de l'outil.
     const enfant = spawn(commande, [...args], {
@@ -127,9 +160,12 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
     const signaler = (sig: NodeJS.Signals) => {
       if (!pid || !tuerGroupe(pid, sig)) enfant.kill(sig);
     };
-    const arreter = (raison: "annulation" | "delai") => {
+    // SIGKILL reste programmé jusqu'à la vraie fin de l'outil (terminer, sur close) : jamais d'orphelin.
+    const arreter = (raison: "annulation" | "delai" | "flux") => {
       if (fini || raisonArret) return;
       raisonArret = raison;
+      // déjà fini, on n'attendait plus que versFlux : rien à tuer (ne pas viser un numéro libéré), conclure
+      if (ferme) return conclure?.();
       signaler("SIGTERM");
       minuterieKill = setTimeout(() => signaler("SIGKILL"), 2000);
     };
@@ -147,6 +183,20 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
       fn();
     };
 
+    // Entrée ou sortie en échec (disque plein, volume réseau coupé…) : l'outil, bloqué sur sa sortie qui ne
+    // se vide plus ou sur une entrée muette, ne finirait jamais. On l'arrête comme pour une annulation ; la
+    // promesse est rejetée dès qu'il est fini (quelques millisecondes ; 2 s s'il ignore SIGTERM).
+    const echecFlux = (erreur: unknown, code: "LECTURE" | "ECRITURE") => {
+      if (fini || echec) return;
+      echec = { erreur, code };
+      if (ferme) return; // l'outil est déjà fini : la fermeture attend versFlux, elle conclura
+      arreter("flux");
+      // pipe() a détaché la sortie de versFlux et l'a mise en pause : la fermer laisse l'outil finir
+      if (code === "ECRITURE") enfant.stdout?.destroy();
+      // l'entrée ne sera plus lue : la fermer (et son fichier avec)
+      if (entree !== undefined && typeof entree !== "string" && !Buffer.isBuffer(entree)) entree.destroy();
+    };
+
     const lignesSortie = decoupeur((l) => surLigne?.(l, "sortie"));
     const lignesErreurs = decoupeur((l) => surLigne?.(l, "erreur"));
     // signe de vie (au plus une fois par seconde) : un outil qui écrit n'est pas bloqué
@@ -158,17 +208,16 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
       for (const fn of observateurs) fn("activite", pid);
     };
 
-    // Avec versFlux, on attend aussi que le flux de destination ait tout écrit.
-    const finFlux = new Promise<void>((ok, echec) => {
-      if (!versFlux) return ok();
-      versFlux.on("finish", () => ok());
-      versFlux.on("error", echec);
-    });
-    finFlux.catch(() => {
-      // traité à la fermeture du processus
-    });
-
+    // Avec versFlux, on attend aussi que le flux de destination ait tout écrit (et soit fermé). Seule
+    // l'écriture compte : la sortie d'un Duplex (empreinte, PassThrough) peut n'être lue que plus tard, ou jamais.
+    let sortieEcrite = Promise.resolve();
     if (versFlux) {
+      sortieEcrite = new Promise((ok) =>
+        finished(versFlux, { readable: false }, (e) => {
+          if (e) echecFlux(e, "ECRITURE");
+          ok();
+        }),
+      );
       enfant.stdout!.on("data", actif);
       enfant.stdout!.pipe(versFlux);
     } else {
@@ -192,10 +241,7 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
       });
       if (typeof entree === "string" || Buffer.isBuffer(entree)) enfant.stdin.end(entree);
       else {
-        entree.on("error", (e) => {
-          arreter("annulation");
-          terminer(() => rejeter(new ErreurExecution(`lecture de l'entrée impossible : ${e.message}`, "LECTURE")));
-        });
+        entree.on("error", (e) => echecFlux(e, "LECTURE"));
         entree.pipe(enfant.stdin);
       }
     }
@@ -206,18 +252,21 @@ export function executer(commande: string, options: OptionsExecution = {}): Prom
     });
 
     enfant.on("close", (code, sig) => {
+      ferme = true;
       lignesSortie.finir();
       lignesErreurs.finir();
       const resultat: ResultatExecution = { code, signal: sig, sortie, erreurs, dureeMs: Date.now() - debut };
-      const conclure = (erreurFlux?: unknown) =>
+      conclure = () =>
         terminer(() => {
           if (raisonArret === "annulation") rejeter(erreurAnnulation());
           else if (raisonArret === "delai") rejeter(new ErreurExecution(`${commande} : délai dépassé (${delaiMs} ms)`, "DELAI_OUTIL", resultat));
-          else if (erreurFlux) rejeter(new ErreurExecution(`écriture impossible : ${String((erreurFlux as Error).message ?? erreurFlux)}`, "ECRITURE", resultat));
+          else if (echec) rejeter(erreurDeFlux(commande, echec.erreur, echec.code, resultat));
           else resoudre(resultat);
         });
+      // annulation ou délai : sans attendre versFlux ; sinon, une fois tout écrit (une annulation ou le délai
+      // pendant cette attente concluent aussitôt, par arreter())
       if (raisonArret) conclure();
-      else finFlux.then(() => conclure(), conclure);
+      else void sortieEcrite.then(conclure);
     });
   });
 }

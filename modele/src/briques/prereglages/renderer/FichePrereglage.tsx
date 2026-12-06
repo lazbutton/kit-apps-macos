@@ -6,14 +6,19 @@ import { EnTeteFiche } from "@interface/composants/Fiche";
 import { FormulaireSchema } from "@interface/composants/FormulaireSchema";
 import { Etiquette } from "@interface/composants/Indicateurs";
 import { Banniere, Vide } from "@interface/composants/Vide";
+import { toast } from "@interface/etat/toasts";
 import { validerPrereglage, type Prereglage } from "../commun/prereglage";
-import { appelerPrereglages, dupliquerPrereglage, supprimerPrereglage } from "./etat";
+import { creerEnregistrementDiffere } from "./enregistrementDiffere";
+import { appelerPrereglages, dupliquerPrereglage, prereglages, supprimerPrereglage, surAvantCopie } from "./etat";
+
+const existe = (id: string) => prereglages.lire().some((x) => x.id === id);
 
 /**
  * Fiche d'un préréglage (inspecteur) : ce qu'il fait, puis ses paramètres, construits depuis le schéma de
  * l'app (SCHEMA_PREREGLAGE). Un préréglage intégré se lit seulement (dupliquer pour le modifier) ; un
- * préréglage personnel s'enregistre tout seul après chaque changement. `avant` : sections de l'app placées
- * avant les paramètres (où vont les fichiers produits…), qui peuvent dépendre du brouillon en cours.
+ * préréglage personnel s'enregistre tout seul après chaque changement (pause de 400 ms), et tout de suite
+ * quand on le quitte : autre préréglage affiché, fiche remplacée, copie, fenêtre fermée. `avant` : sections de l'app
+ * placées avant les paramètres (où vont les fichiers produits…), qui peuvent dépendre du brouillon en cours.
  */
 export function FichePrereglage(props: {
   prereglage: Prereglage | undefined;
@@ -23,20 +28,58 @@ export function FichePrereglage(props: {
   const p = props.prereglage;
   const [brouillon, setBrouillon] = useState<Prereglage | undefined>(p);
   const [erreurs, setErreurs] = useState<string[]>([]);
-  const minuterie = useRef<ReturnType<typeof setTimeout>>(undefined);
-  /** Modifications pas encore enregistrées : une mise à jour venue du principal ne doit pas les effacer. */
-  const sale = useRef(false);
+  /** Le préréglage affiché (sa dernière version reçue). */
+  const affiche = useRef(p);
+  /** Erreurs du brouillon : il ne part pas, et une mise à jour venue du principal ne doit pas l'effacer. */
+  const invalide = useRef<string[]>([]);
+  const [attente] = useState(() =>
+    creerEnregistrementDiffere(async (v: Prereglage) => {
+      if (!existe(v.id)) return; // supprimé entre-temps : ne pas le recréer
+      const res = await appelerPrereglages("prereglages:enregistrer", v);
+      if (!res && affiche.current?.id === v.id) setErreurs(["Enregistrement impossible : voir le message d'erreur."]);
+    }, 400),
+  );
 
-  // Un autre préréglage, ou une mise à jour venue du principal : on repart de sa version enregistrée.
+  // Un autre préréglage, ou une mise à jour venue du principal : on repart de sa version enregistrée, sauf
+  // si ce préréglage a des modifications pas encore enregistrées.
   useEffect(() => {
-    setBrouillon((b) => {
-      if (sale.current && b?.id === p?.id) return b;
-      sale.current = false;
-      return p;
-    });
+    const meme = affiche.current?.id === p?.id;
+    affiche.current = p;
+    if (meme && (invalide.current.length > 0 || attente.enCours())) return;
+    invalide.current = [];
+    setBrouillon(p);
     setErreurs([]);
-  }, [p]);
-  useEffect(() => () => clearTimeout(minuterie.current), []);
+  }, [p, attente]);
+
+  // On quitte ce préréglage (un autre s'affiche, la fiche disparaît) : ce qui attend part tout de suite.
+  useEffect(
+    () => () => {
+      attente.vider();
+      const quitte = affiche.current;
+      if (invalide.current.length && quitte && existe(quitte.id)) {
+        toast(`Modifications de « ${quitte.nom} » non enregistrées : ${invalide.current.join(" ; ")}`, "attention");
+      }
+      invalide.current = [];
+    },
+    [p?.id, attente],
+  );
+
+  // Copie (d'où qu'elle vienne : fiche, barre latérale, ⌘N…), fenêtre fermée ou rechargée : la saisie en
+  // cours d'un champ (un nombre se valide à la sortie du champ), puis l'envoi. Seul un champ perd le focus :
+  // une liste ou un bouton le gardent.
+  useEffect(() => {
+    const partir = () => {
+      const champ = document.activeElement;
+      if (champ instanceof HTMLInputElement || champ instanceof HTMLTextAreaElement) champ.blur();
+      attente.vider();
+    };
+    window.addEventListener("beforeunload", partir);
+    const oublier = surAvantCopie(partir);
+    return () => {
+      window.removeEventListener("beforeunload", partir);
+      oublier();
+    };
+  }, [attente]);
 
   if (!p || !brouillon) {
     return (
@@ -47,18 +90,12 @@ export function FichePrereglage(props: {
   }
 
   const changer = (suivant: Prereglage) => {
-    sale.current = true;
     setBrouillon(suivant);
     const { erreurs: e } = validerPrereglage(suivant, props.schema);
     setErreurs(e);
-    clearTimeout(minuterie.current);
-    if (!e.length) {
-      minuterie.current = setTimeout(async () => {
-        const res = await appelerPrereglages("prereglages:enregistrer", suivant);
-        sale.current = false;
-        if (!res) setErreurs(["Enregistrement impossible : voir le message d'erreur."]);
-      }, 400);
-    }
+    invalide.current = e;
+    // une valeur invalide ne part pas ; la dernière valeur valide, elle, part toujours
+    if (!e.length) attente.planifier(suivant);
   };
 
   const general = !p.integre && (
@@ -95,7 +132,16 @@ export function FichePrereglage(props: {
               {p.integre ? "Dupliquer pour modifier" : "Dupliquer"}
             </Bouton>
             {!p.integre && (
-              <Bouton petit variante="fantome" icone="corbeille" onClick={() => void supprimerPrereglage(p)}>
+              <Bouton
+                petit
+                variante="fantome"
+                icone="corbeille"
+                onClick={() => {
+                  attente.annuler();
+                  invalide.current = [];
+                  void supprimerPrereglage(p);
+                }}
+              >
                 Supprimer
               </Bouton>
             )}

@@ -12,7 +12,7 @@ Lancer des programmes externes (ffmpeg, ffprobe, ImageMagick, pandoc, git…) **
 | `commun/types.ts` | `DeclarationBinaire` (où trouver un outil), `EtatBinaire` (trouvé où, ou pourquoi pas) |
 | `commun/reglages.ts` | `sectionOutils(BINAIRES)` : un champ de chemin par outil (vide : détection automatique) |
 | `commun/contrat.ts` | `RequetesOutils` (`outils:etat`) |
-| `main/processus.ts` | `executer()`, `executerOuEchouer()`, `progressionParCle()`, `lireCleValeur()`, `dernierJson()`, `ErreurExecution` (codes `OUTIL`, `DELAI_OUTIL`, `OUTIL_ABSENT`, `LANCEMENT`…) |
+| `main/processus.ts` | `executer()`, `executerOuEchouer()`, `progressionParCle()`, `lireCleValeur()`, `dernierJson()`, `ErreurExecution` (codes `OUTIL`, `DELAI_OUTIL`, `OUTIL_ABSENT`, `LANCEMENT`, `LECTURE`, `ECRITURE`) |
 | `main/binaires.ts` | `creerOutils(BINAIRES)` → `outils.chemin(nom, personnalises)`, `outils.etats(…)` |
 | `main/gardien.ts` | `GardienOutils` : un petit processus détaché qui tue les groupes d'outils si l'app disparaît |
 | `main/canaux.ts` | `brancherCanauxOutils(outils, () => ctx.reglages.lire().binaires)` |
@@ -47,6 +47,12 @@ observerProcessus((evenement, pid) => (evenement === "lance" ? gardien.ajouter(p
 ```
 
 **3. Interface.** `reglages: { outils: etatOutils }` dans le `moduleApp` : chaque champ de chemin dit « Trouvé sur le système : /opt/homebrew/bin/ffmpeg », ou pourquoi l'outil manque.
+
+## Garanties
+
+- **Aucun outil orphelin** : annulation, délai dépassé ou flux en échec arrêtent l'outil et ses sous-processus (SIGTERM au groupe, puis SIGKILL après 2 s s'il résiste) ; la promesse n'est tenue qu'une fois l'outil vraiment fini, et le gardien n'est prévenu (« fini ») qu'à ce moment.
+- **Un flux qui échoue ne bloque pas l'outil** : si `versFlux` échoue (disque plein, volume réseau coupé) ou si le flux `entree` échoue, l'outil est arrêté aussitôt (sinon il resterait bloqué sur sa sortie pleine ou son entrée muette) et `executer()` rejette une `ErreurExecution` `ECRITURE` ou `LECTURE`, au message en français (« gzip : écriture de la sortie impossible. Disque plein… »), **passagère** pour `EIO`, `ENOTCONN`, `ESTALE`, `ETIMEDOUT`… (la file de travaux retente), non passagère pour `ENOSPC`, `EACCES`, `EROFS`. Le flux d'entrée est alors fermé. Une `ErreurApp` levée par le flux de l'appelant passe telle quelle.
+- Avec `versFlux`, la promesse attend que le flux ait tout écrit et soit fermé : le fichier peut être renommé aussitôt. Seule l'écriture compte : un Duplex dont la sortie n'est pas lue (`crypto.createHash()`, `PassThrough` lu après coup) ne bloque rien. Une annulation ou le délai (`delaiMs`) concluent aussitôt, même si l'écriture n'aboutit pas (volume bloqué).
 
 ## Embarquer un outil (ex. ffmpeg)
 

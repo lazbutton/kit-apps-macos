@@ -44,8 +44,22 @@ export function brancherPrereglages(): () => void {
   return ecouter("prereglages:maj", (liste) => prereglages.ecrire(liste));
 }
 
-/** Nouveau préréglage, copie d'un autre (l'actif par défaut) : il devient actif et s'ouvre dans l'inspecteur. */
+/** Ce que les fiches ouvertes envoient avant une copie (leur saisie en cours, leur enregistrement en attente). */
+const avantCopie = new Set<() => void>();
+
+/** Appelé avant chaque copie, pour qu'elle parte de la dernière version ; renvoie de quoi se désinscrire. */
+export function surAvantCopie(fn: () => void): () => void {
+  avantCopie.add(fn);
+  return () => void avantCopie.delete(fn);
+}
+
+/**
+ * Nouveau préréglage, copie d'un autre (l'actif par défaut) : il devient actif et s'ouvre dans l'inspecteur.
+ * La copie part de la dernière version, quel que soit le chemin (fiche, barre latérale, menu, raccourci) :
+ * ce que les fiches ont en attente part d'abord, et le principal traite les requêtes dans l'ordre.
+ */
 export async function dupliquerPrereglage(id = prereglageActifId()): Promise<void> {
+  for (const fn of avantCopie) fn();
   const r = await appelerPrereglages("prereglages:dupliquer", id);
   if (!r) return;
   choisirPrereglage(r.prereglage.id);

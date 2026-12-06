@@ -31,6 +31,8 @@ export interface RequetesCoeur {
   "app:pret": () => void;
   /** Texte de diagnostic (versions, réglages, état de l'app, fin du journal) pour un signalement. */
   "app:diagnostic": () => { texte: string };
+  /** Recharge l'interface (écran d'erreur) ; le principal et ses travaux ne sont pas touchés. */
+  "app:recharger": () => void;
   "reglages:lire": () => { reglages: Reglages };
   "reglages:ecrire": (maj: Partiel<Reglages>) => { reglages: Reglages };
   "dialogue:choisir": (options: { nature: "fichiers" | "dossier" | "fichier"; titre?: string }) => { chemins: string[] };
@@ -40,7 +42,26 @@ export interface RequetesCoeur {
   "systeme:lien": (url: string) => void;
   "systeme:menu": (elements: ElementMenu[]) => { choix: string | null };
   "journal:montrer": () => void;
+  /** Erreur de l'interface (exception de rendu, erreur ou promesse non rattrapées…) : consignée au journal. */
+  "journal:erreur-interface": (erreur: ErreurInterface) => void;
 }
+
+/**
+ * Erreur de l'interface envoyée au journal du principal. origine : rendu (attrapée par la limite d'erreur),
+ * exception ou promesse (non rattrapées, window « error » et « unhandledrejection »), appel (requête restée
+ * sans réponse du principal), chargement (le code de l'interface, celui de l'app compris, n'a pas pu se
+ * charger). Tailles bornées par LIMITES_ERREUR_INTERFACE.
+ */
+export interface ErreurInterface {
+  origine: "rendu" | "exception" | "promesse" | "appel" | "chargement";
+  message: string;
+  /** Pile d'appels et, pour une erreur de rendu, pile des composants. */
+  pile?: string;
+}
+
+// src/renderer/composants/filet.ts en garde une copie (vérifiée par son test) : il ne doit pas charger ce
+// fichier, qui charge le contrat de l'app.
+export const LIMITES_ERREUR_INTERFACE = { message: 2000, pile: 16_000 } as const;
 
 /** Événements du cœur : principal → interface. */
 export interface EvenementsCoeur {
@@ -55,6 +76,7 @@ export const REQUETES_COEUR = {
   "app:infos": true,
   "app:pret": true,
   "app:diagnostic": true,
+  "app:recharger": true,
   "reglages:lire": true,
   "reglages:ecrire": true,
   "dialogue:choisir": true,
@@ -64,6 +86,7 @@ export const REQUETES_COEUR = {
   "systeme:lien": true,
   "systeme:menu": true,
   "journal:montrer": true,
+  "journal:erreur-interface": true,
 } as const satisfies Record<keyof RequetesCoeur, true>;
 
 export const EVENEMENTS_COEUR = {

@@ -1,12 +1,14 @@
 /**
  * Requêtes du cœur (RequetesCoeur de src/commun/contrat.ts) : informations, réglages, dialogues natifs,
- * Finder, presse-papiers, liens, menu contextuel, journal. Les briques et l'app inscrivent les leurs.
+ * Finder, presse-papiers, liens, menu contextuel, journal (dont les erreurs de l'interface). Les briques et
+ * l'app inscrivent les leurs.
  */
 import fs from "node:fs";
 import os from "node:os";
 import { app, BrowserWindow, clipboard, dialog, shell } from "electron";
+import { LIMITES_ERREUR_INTERFACE, type ErreurInterface } from "@commun/contrat";
 import { cheminAbsolu, gerer, texte } from "./ipc";
-import { cheminJournal } from "./journal";
+import { cheminJournal, journal } from "./journal";
 import type { MagasinReglages } from "./reglages";
 import { menuContextuel } from "./systeme";
 
@@ -36,6 +38,11 @@ export function brancherCanauxCoeur(c: ContexteCanauxCoeur): void {
   }));
   gerer("app:pret", () => c.surPret());
   gerer("app:diagnostic", () => ({ texte: c.diagnostic() }));
+  // location.reload() est refusé par la fenêtre (aucune navigation) : le rechargement vient d'ici, après la réponse
+  gerer("app:recharger", (evt) => {
+    journal.info("rechargement de l'interface demandé");
+    setImmediate(() => !evt.sender.isDestroyed() && evt.sender.reload());
+  });
 
   gerer("reglages:lire", () => ({ reglages: c.reglages.lire() }));
   gerer("reglages:ecrire", (_e, maj) => {
@@ -84,5 +91,26 @@ export function brancherCanauxCoeur(c: ContexteCanauxCoeur): void {
   gerer("journal:montrer", () => {
     const j = cheminJournal();
     if (j) shell.showItemInFolder(j);
+  });
+
+  // Erreurs de l'interface : au journal, 20 par minute au plus (une erreur en boucle ne le remplit pas).
+  const ORIGINES = new Set<string>(["rendu", "exception", "promesse", "appel", "chargement"] satisfies ErreurInterface["origine"][]);
+  let debutMinute = 0;
+  let nombre = 0;
+  gerer("journal:erreur-interface", (_e, erreur) => {
+    if (typeof erreur !== "object" || erreur === null) throw new Error("Paramètre invalide : erreur.");
+    const origine = texte(erreur.origine, "origine", 20);
+    if (!ORIGINES.has(origine)) throw new Error("Paramètre invalide : origine.");
+    const message = texte(erreur.message, "message", LIMITES_ERREUR_INTERFACE.message);
+    const pile = erreur.pile === undefined ? undefined : texte(erreur.pile, "pile", LIMITES_ERREUR_INTERFACE.pile);
+    const maintenant = Date.now();
+    if (maintenant - debutMinute > 60_000) {
+      debutMinute = maintenant;
+      nombre = 0;
+    }
+    nombre++;
+    if (nombre === 21) journal.attention("trop d'erreurs de l'interface : les suivantes sont ignorées pendant une minute");
+    if (nombre > 20) return;
+    journal.erreur(`interface (${origine}) : ${message}`, pile);
   });
 }

@@ -1,5 +1,6 @@
 /**
- * Journal de l'app : ~/Library/Logs/<Nom>/journal.log (menu Aide › Afficher le journal).
+ * Journal de l'app : ~/Library/Logs/<Nom>/journal.log (« <Nom> (dev) » depuis le projet ; menu Aide › Afficher
+ * le journal).
  * Une ligne par événement, horodatée. Ne jamais y écrire de secret. Au-delà de 5 Mo, le fichier devient
  * journal.log.1 (l'ancien est remplacé), au lancement comme en cours de route (app ouverte des mois).
  */
