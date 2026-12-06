@@ -4,12 +4,17 @@
  *  - mise "inspecteur" : sections repliables (éditeur de préréglage) ;
  *  - mise "dialogue" : sections titrées, libellés larges (réglages).
  * Les champs simples du premier niveau sont regroupés dans une première section (« Général »), avec
- * `entete` (ex. nom et étiquette d'un préréglage).
+ * `entete` (ex. nom et étiquette d'un préréglage). Chaque contrôle est relié à son libellé, à son aide et à
+ * son erreur par le Champ qui l'entoure. Les éléments d'une liste gardent leur état (groupe replié, saisie en
+ * cours) quand on en retire un autre (clés stables, clesListe.ts) ; après un retrait, le focus passe au
+ * bouton « Retirer » voisin, ou à « Ajouter ».
  */
-import { useId, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { typo } from "@commun/format";
 import { defautActif, valider, type Schema, type SchemaListe, type SchemaObjet } from "@commun/schema";
 import { Bouton, BoutonIcone } from "./Boutons";
 import { Champ, ChampChemin, ChampChoix, ChampNombre, ChampTexte, Interrupteur } from "./Champs";
+import { reconcilierCles, type MemoCles } from "./clesListe";
 import { GroupeChamps, Section } from "./Section";
 
 type Objet = Record<string, unknown>;
@@ -123,27 +128,51 @@ function Champs(props: { schema: SchemaObjet; valeur: unknown; onChange: (v: Obj
   );
 }
 
+const VIDE: readonly unknown[] = [];
+
+/** Clés React stables des éléments d'une liste (jamais l'index : un retrait donnerait l'état d'un élément au suivant). */
+function useClesStables(elements: readonly unknown[]): readonly number[] {
+  const [memo, setMemo] = useState<MemoCles>(() => ({ elements, cles: reconcilierCles(null, elements) }));
+  if (memo.elements === elements) return memo.cles;
+  const suivant = { elements, cles: reconcilierCles(memo, elements) };
+  setMemo(suivant);
+  return suivant.cles;
+}
+
 function Liste(props: { schema: SchemaListe; valeur: unknown; onChange: (v: unknown[]) => void; ctx: Contexte }) {
   const { schema: s, ctx } = props;
-  const elements = Array.isArray(props.valeur) ? props.valeur : [];
+  const elements = Array.isArray(props.valeur) ? props.valeur : VIDE;
+  const cles = useClesStables(elements);
   const min = s.min ?? 0;
   const max = s.max ?? Infinity;
+  const boite = useRef<HTMLDivElement>(null);
+  // après un retrait : le bouton « Retirer » qui a pris sa place (ou le précédent), sinon « Ajouter »
+  const focusApres = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const i = focusApres.current;
+    if (i === null || !boite.current) return;
+    focusApres.current = null;
+    const retirer = boite.current.querySelectorAll<HTMLButtonElement>(":scope > .groupe-champs > summary button");
+    (retirer[Math.min(i, retirer.length - 1)] ?? boite.current.querySelector<HTMLButtonElement>(":scope > .ajouter"))?.focus();
+  });
   const remplacer = (i: number, v: unknown) => props.onChange(elements.map((e, j) => (j === i ? v : e)));
+  const retirer = (i: number) => {
+    focusApres.current = i;
+    props.onChange(elements.filter((_, j) => j !== i));
+  };
   const ajouter = () => {
     const modele = elements.length ? structuredClone(elements[elements.length - 1]) : defautActif(s.element);
     props.onChange([...elements, valider(s.element, modele).valeur]);
   };
   return (
-    <>
+    <div ref={boite}>
       {elements.map((e, i) => (
         <GroupeChamps
-          key={i}
+          key={cles[i]}
           titre={s.titreElement ? s.titreElement(e, i) : `${s.element.libelle} ${i + 1}`}
           actions={
             !ctx.lectureSeule &&
-            elements.length > min && (
-              <BoutonIcone icone="fermer" titre={`Retirer : ${s.element.libelle.toLowerCase()} ${i + 1}`} petite onClick={() => props.onChange(elements.filter((_, j) => j !== i))} />
-            )
+            elements.length > min && <BoutonIcone icone="fermer" titre={typo(`Retirer : ${s.element.libelle.toLowerCase()} ${i + 1}`)} petite onClick={() => retirer(i)} />
           }
         >
           <Champs schema={s.element} valeur={e} onChange={(v) => remplacer(i, v)} ctx={ctx} />
@@ -154,7 +183,7 @@ function Liste(props: { schema: SchemaListe; valeur: unknown; onChange: (v: unkn
           {s.libelleAjout ?? "Ajouter"}
         </Bouton>
       )}
-    </>
+    </div>
   );
 }
 
@@ -166,7 +195,6 @@ const ORIGINES: Record<NonNullable<EtatOutil["origine"]>, string> = {
 
 function ChampSchema(props: { schema: Schema; valeur: unknown; onChange: (v: unknown) => void; ctx: Contexte }) {
   const { schema: s, ctx } = props;
-  const id = useId();
   const desactive = ctx.lectureSeule;
   const actif = props.valeur !== null && props.valeur !== undefined;
   let aide: ReactNode = s.aide;
@@ -176,16 +204,17 @@ function ChampSchema(props: { schema: Schema; valeur: unknown; onChange: (v: unk
   switch (s.type) {
     case "texte": {
       const v = typeof props.valeur === "string" ? props.valeur : s.defaut;
+      // un motif /g garde sa position d'un test à l'autre : on la remet à zéro
+      if (s.motif) s.motif.lastIndex = 0;
       if (s.motif && !s.motif.test(v)) erreur = s.messageMotif ?? "Format invalide.";
       controle = (
-        <ChampTexte id={id} valeur={v} onChange={props.onChange} long={s.long} mono={s.mono} max={s.max} placeholder={s.exemple} desactive={desactive} invalide={!!erreur} />
+        <ChampTexte valeur={v} onChange={props.onChange} long={s.long} mono={s.mono} max={s.max} placeholder={s.exemple} desactive={desactive} invalide={!!erreur} />
       );
       break;
     }
     case "nombre":
       controle = (
         <ChampNombre
-          id={id}
           valeur={typeof props.valeur === "number" ? props.valeur : s.defaut}
           onChange={props.onChange}
           min={s.min}
@@ -200,20 +229,18 @@ function ChampSchema(props: { schema: Schema; valeur: unknown; onChange: (v: unk
     case "booleen":
       controle = (
         <div className="controle">
-          <Interrupteur id={id} valeur={props.valeur === true} onChange={props.onChange} desactive={desactive} />
+          <Interrupteur valeur={props.valeur === true} onChange={props.onChange} desactive={desactive} />
         </div>
       );
       break;
     case "choix":
       controle = (
         <ChampChoix
-          id={id}
           options={s.options}
           valeur={(props.valeur as string | number) ?? s.defaut}
           onChange={props.onChange}
           segment={s.affichage === "segment"}
           desactive={desactive}
-          etiquette={s.libelle}
         />
       );
       break;
@@ -223,7 +250,6 @@ function ChampSchema(props: { schema: Schema; valeur: unknown; onChange: (v: unk
       else if (etat?.erreur) erreur = etat.erreur;
       controle = (
         <ChampChemin
-          id={id}
           valeur={typeof props.valeur === "string" ? props.valeur : ""}
           onChange={props.onChange}
           nature={s.nature}
@@ -238,14 +264,14 @@ function ChampSchema(props: { schema: Schema; valeur: unknown; onChange: (v: unk
   if (s.optionnel) {
     controle = (
       <div className="controle">
-        <Interrupteur valeur={actif} onChange={(on) => props.onChange(on ? defautActif(s) : null)} desactive={desactive} etiquette={`Activer : ${s.libelle}`} />
+        <Interrupteur valeur={actif} onChange={(on) => props.onChange(on ? defautActif(s) : null)} desactive={desactive} etiquette={typo(`Activer : ${s.libelle}`)} />
         {actif && controle}
       </div>
     );
   }
 
   return (
-    <Champ libelle={s.libelle} aide={aide} erreur={erreur} large={ctx.mise === "dialogue"} bloc={s.type === "texte" && s.long} pour={id}>
+    <Champ libelle={s.libelle} aide={aide} erreur={erreur} large={ctx.mise === "dialogue"} bloc={s.type === "texte" && s.long}>
       {controle}
     </Champ>
   );

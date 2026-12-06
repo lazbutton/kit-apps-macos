@@ -14,7 +14,7 @@
 import { EVENEMENTS_APP, REQUETES_APP, type EvenementsApp, type RequetesApp } from "@app/commun/contrat";
 import type { Reglages } from "@app/commun/reglages";
 import type { Partiel } from "./schema";
-import type { ActionMenu, ElementMenu, InfosApp } from "./types";
+import type { ActionMenu, ElementMenu, InfosApp, PositionMenu } from "./types";
 
 /** Forme d'un ensemble de requêtes : canal → (arguments) → résultat. */
 // any : la seule façon d'accepter toutes les signatures de fonction dans une contrainte
@@ -33,6 +33,10 @@ export interface RequetesCoeur {
   "app:diagnostic": () => { texte: string };
   /** Recharge l'interface (écran d'erreur) ; le principal et ses travaux ne sont pas touchés. */
   "app:recharger": () => void;
+  /** Commandes de la barre de menus (celles du cœur et de l'app), aplaties pour la palette de commandes (⌘K). */
+  "app:commandes": () => { commandes: CommandeMenu[] };
+  /** Exécute une commande de menu faite par le principal (CommandeMenu.principal) : Aide › Afficher le journal… */
+  "app:commande": (action: string) => void;
   "reglages:lire": () => { reglages: Reglages };
   "reglages:ecrire": (maj: Partiel<Reglages>) => { reglages: Reglages };
   "dialogue:choisir": (options: { nature: "fichiers" | "dossier" | "fichier"; titre?: string }) => { chemins: string[] };
@@ -40,7 +44,8 @@ export interface RequetesCoeur {
   "systeme:apercu": (chemin: string) => void;
   "systeme:copier": (texte: string) => void;
   "systeme:lien": (url: string) => void;
-  "systeme:menu": (elements: ElementMenu[]) => { choix: string | null };
+  /** Menu natif ; `position` : son coin haut gauche (pixels de la page), sinon sous le pointeur. */
+  "systeme:menu": (elements: ElementMenu[], position?: PositionMenu) => { choix: string | null };
   "journal:montrer": () => void;
   /** Erreur de l'interface (exception de rendu, erreur ou promesse non rattrapées…) : consignée au journal. */
   "journal:erreur-interface": (erreur: ErreurInterface) => void;
@@ -63,6 +68,22 @@ export interface ErreurInterface {
 // fichier, qui charge le contrat de l'app.
 export const LIMITES_ERREUR_INTERFACE = { message: 2000, pile: 16_000 } as const;
 
+/**
+ * Une commande de la barre de menus, telle que la palette de commandes la reçoit (app:commandes) : construite
+ * par le principal depuis les mêmes entrées que les menus (src/main/modele-menus.ts).
+ */
+export interface CommandeMenu {
+  /** Action transmise à l'interface (événement « menu »), ou opération du principal si `principal`. */
+  action: string;
+  libelle: string;
+  /** Où elle se trouve dans la barre de menus : ["Fichier"], ["Présentation"]. */
+  chemin: string[];
+  /** Accélérateur d'Electron (« CmdOrCtrl+Shift+O ») ; symbolesRaccourci() de @commun/raccourcis le dit « ⇧⌘O ». */
+  raccourci?: string;
+  /** Faite par le principal (Aide › Afficher le journal) : l'interface la demande par app:commande. */
+  principal?: boolean;
+}
+
 /** Événements du cœur : principal → interface. */
 export interface EvenementsCoeur {
   "reglages:maj": Reglages;
@@ -77,6 +98,8 @@ export const REQUETES_COEUR = {
   "app:pret": true,
   "app:diagnostic": true,
   "app:recharger": true,
+  "app:commandes": true,
+  "app:commande": true,
   "reglages:lire": true,
   "reglages:ecrire": true,
   "dialogue:choisir": true,

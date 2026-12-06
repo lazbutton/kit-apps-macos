@@ -1,12 +1,27 @@
 /*
  * Mise en page de la fenêtre (voir DESIGN.md § 3) : la barre latérale fait partie du cadre (fond profond) ;
  * la zone principale et l'inspecteur sont des panneaux posés dessus, comme des fenêtres dans la fenêtre :
- * marge très fine, coins arrondis, fin contour.
+ * marge très fine, coins arrondis, fin contour. La largeur choisie d'un panneau (glisser son bord) remplace
+ * --l-barre ou --l-inspecteur sur .app (Disposition.tsx), toujours ramenée dans ses bornes.
  */
 
+/*
+ * Colonnes : la barre latérale et l'inspecteur à leur largeur (--l-barre, --l-inspecteur, ramenées dans leurs
+ * bornes ; l'inspecteur avec la marge qui le suit), la zone principale prend le reste. Quand la fenêtre
+ * rétrécit, la zone principale descend jusqu'à --l-centre-min (min-width de .centre), puis la barre et
+ * l'inspecteur cèdent ensemble jusqu'à leur minimum : seule la largeur affichée change, pas celle qui est
+ * mémorisée. Un panneau absent ou masqué (.sans-barre, .sans-inspecteur) a une colonne nulle.
+ */
 .app {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns:
+    minmax(var(--l-barre-min), clamp(var(--l-barre-min), var(--l-barre), var(--l-barre-max)))
+    minmax(auto, 1fr)
+    minmax(
+      calc(var(--l-inspecteur-min) + var(--marge-panneau)),
+      calc(clamp(var(--l-inspecteur-min), var(--l-inspecteur), var(--l-inspecteur-max)) + var(--marge-panneau))
+    );
   height: 100vh;
   background: var(--fond-profond);
   /* le cadre autour des panneaux déplace la fenêtre, comme une barre de titre ; pas ce qu'il contient */
@@ -15,13 +30,53 @@
 .app > * {
   -webkit-app-region: no-drag;
 }
+.app.sans-barre {
+  grid-template-columns:
+    0
+    minmax(auto, 1fr)
+    minmax(
+      calc(var(--l-inspecteur-min) + var(--marge-panneau)),
+      calc(clamp(var(--l-inspecteur-min), var(--l-inspecteur), var(--l-inspecteur-max)) + var(--marge-panneau))
+    );
+}
+.app.sans-inspecteur {
+  grid-template-columns: minmax(var(--l-barre-min), clamp(var(--l-barre-min), var(--l-barre), var(--l-barre-max))) minmax(auto, 1fr) 0;
+}
+.app.sans-barre.sans-inspecteur {
+  grid-template-columns: 0 minmax(auto, 1fr) 0;
+}
+/* fenêtre étroite : l'inspecteur fait au plus --l-inspecteur-etroit, même élargi à la main (même seuil que
+   FENETRE_ETROITE de composants/largeurs.ts) */
+@media (max-width: 1100px) {
+  .app {
+    grid-template-columns:
+      minmax(var(--l-barre-min), clamp(var(--l-barre-min), var(--l-barre), var(--l-barre-max)))
+      minmax(auto, 1fr)
+      minmax(
+        calc(var(--l-inspecteur-min) + var(--marge-panneau)),
+        calc(min(clamp(var(--l-inspecteur-min), var(--l-inspecteur), var(--l-inspecteur-max)), var(--l-inspecteur-etroit)) + var(--marge-panneau))
+      );
+  }
+  .app.sans-barre {
+    grid-template-columns:
+      0
+      minmax(auto, 1fr)
+      minmax(
+        calc(var(--l-inspecteur-min) + var(--marge-panneau)),
+        calc(min(clamp(var(--l-inspecteur-min), var(--l-inspecteur), var(--l-inspecteur-max)), var(--l-inspecteur-etroit)) + var(--marge-panneau))
+      );
+  }
+}
 
 /* ------------------------------------------------------------ barre latérale */
+/* sa largeur est celle de sa colonne (.app) ; positionnée et coupée comme les panneaux (ci-dessous) */
 .barre {
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: var(--l-barre);
+  min-width: 0;
   min-height: 0;
+  overflow: clip;
   background: var(--fond-profond);
 }
 .barre-tete {
@@ -51,13 +106,17 @@
 }
 
 /* ------------------------------------------------------------ panneaux (zone principale, inspecteur) */
+/* positionnés et coupés (clip : jamais défilés, même par un script) : un élément en position absolue de
+   leur contenu (texte réservé à VoiceOver…) reste dedans ; sinon il se placerait par rapport à .app, hors
+   du panneau, et scrollIntoView ou focus() feraient défiler la fenêtre ou le panneau, en-tête compris */
 .centre,
 .inspecteur {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
   margin: var(--marge-panneau) var(--marge-panneau) var(--marge-panneau) 0;
-  overflow: hidden;
+  overflow: clip;
   border: 1px solid var(--bord-leger);
   border-radius: var(--r-xl);
   background: var(--fond);
@@ -78,8 +137,9 @@
 }
 
 /* ------------------------------------------------------------ centre */
+/* sa colonne ne descend pas sous cette largeur : les panneaux cèdent avant elle */
 .centre {
-  min-width: 0;
+  min-width: var(--l-centre-min);
 }
 .app.sans-barre .centre .entete {
   padding-left: var(--l-feux);
@@ -166,10 +226,89 @@
   color: var(--texte-attenue);
 }
 
-/* ------------------------------------------------------------ inspecteur */
-.inspecteur {
-  width: var(--l-inspecteur);
+/* fil d'Ariane (FilAriane.tsx) : il prend la place qui reste ; faute de place, le milieu se replie dans « … » */
+.fil-ariane {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.fil-ariane ol {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: nowrap;
+}
+.fil-ariane li {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: var(--e-1);
+}
+/* le dernier niveau (où l'on est) se tronque quand même le repli ne suffit pas */
+.fil-ariane li.dernier {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.fil-separateur {
+  width: 12px;
+  height: 12px;
+  color: var(--texte-discret);
+}
+.fil-segment {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--e-3);
+  min-width: 0;
+  height: var(--h-petit);
+  padding: 0 var(--e-3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--texte-attenue);
+  font-size: var(--t-md);
+  transition: background var(--d-rapide), color var(--d-rapide);
+}
+.fil-segment > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fil-segment .ico {
+  color: var(--texte-discret);
+}
+button.fil-segment:hover {
+  background: var(--survol);
+  color: var(--texte);
+}
+/* l'anneau du focus à l'intérieur : le fil coupe ce qui dépasse */
+.fil-segment:focus-visible {
+  outline-offset: -2px;
+}
+.fil-segment.courant {
+  color: var(--texte);
+  font-weight: var(--g-moyen);
+}
+.fil-plis {
+  padding: 0 var(--e-2);
+}
+/* la copie complète qui sert aux mesures */
+.fil-mesure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------ inspecteur */
+/* sa largeur est celle de sa colonne (.app), moins la marge qui le suit ; sous 1100 px de fenêtre, au plus
+   --l-inspecteur-etroit (règle @media de .app) */
+.inspecteur {
+  min-width: 0;
 }
 .inspecteur .entete {
   justify-content: space-between;
@@ -181,11 +320,6 @@
   font-weight: var(--g-moyen);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-@media (max-width: 1100px) {
-  .inspecteur {
-    width: var(--l-inspecteur-etroit);
-  }
 }
 .panneau {
   flex: 1;
@@ -203,8 +337,66 @@
   padding: var(--e-6) var(--e-7);
 }
 
+/* ------------------------------------------------------------ séparateurs : glisser le bord d'un panneau */
+/* posés hors du flux sur la colonne de leur panneau (lignes de début et de fin explicites : pour un élément
+   hors du flux, une ligne « auto » serait le bord de la grille entière) ; zone de prise de 6 px, un trait au survol */
+.poignee {
+  position: absolute;
+  z-index: 1;
+  grid-row: 1 / 2;
+  top: 0;
+  bottom: 0;
+  width: var(--e-3);
+  cursor: col-resize;
+  outline: none;
+}
+/* bord droit de la barre latérale, à cheval sur le contour de la zone principale */
+.poignee-barre {
+  grid-column: 1 / 2;
+  right: calc(var(--e-3) / -2);
+}
+/* bord gauche de l'inspecteur : au milieu de la marge qui le sépare de la zone principale */
+.poignee-inspecteur {
+  grid-column: 3 / 4;
+  top: var(--marge-panneau);
+  bottom: var(--marge-panneau);
+  left: calc((var(--marge-panneau) + var(--e-3)) / -2);
+}
+.poignee::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 1px);
+  width: var(--e-1);
+  border-radius: var(--r-xs);
+  background: transparent;
+  transition: background var(--d-rapide) var(--d-rapide);
+}
+.poignee:hover::after,
+.poignee.actif::after {
+  background: var(--bord-fort);
+}
+.poignee:focus-visible::after {
+  background: var(--accent-texte);
+  transition: none;
+}
+/* pendant un glissé : le curseur reste celui du séparateur, rien ne se sélectionne */
+.redimensionnement,
+.redimensionnement * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .poignee::after {
+    transition: none;
+  }
+}
+
 /* ------------------------------------------------------------ catalogue des composants et des briques */
+/* positionné : les éléments en position absolue des exemples défilent avec eux */
 .catalogue {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -294,4 +486,18 @@
   width: var(--l-barre);
   padding: var(--e-5);
   background: var(--fond-profond);
+}
+/* un en-tête montré hors de la fenêtre (fil d'Ariane), large ou étroit */
+.catalogue .entete-exemple {
+  display: flex;
+  align-items: center;
+  max-width: 720px;
+  height: calc(var(--h-entete) - 2 * var(--marge-panneau));
+  padding: 0 var(--e-6);
+  border-radius: var(--r-lg);
+  background: var(--fond);
+  box-shadow: inset 0 0 0 1px var(--bord-leger);
+}
+.catalogue .entete-exemple.etroite {
+  width: 320px;
 }

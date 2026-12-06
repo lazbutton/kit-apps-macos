@@ -74,9 +74,9 @@ function Onde() {
     <FormeOnde
       pics={forme && forme !== "erreur" ? forme.pics : null}
       progression={total ? t / total : 0}
+      duree={total}
       onChercher={(f) => chercher(f * total)}
       etiquette={`Position dans « ${e.piste?.nom ?? ""} »`}
-      position={`${dureeMedia(t)} sur ${dureeMedia(total)}`}
     />
   );
 }

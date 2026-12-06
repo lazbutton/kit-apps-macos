@@ -6,9 +6,9 @@ import { Icone } from "@interface/composants/Icone";
 import { Progression } from "@interface/composants/Indicateurs";
 import { Puce } from "@interface/composants/Puce";
 import { useMagasin } from "@interface/etat/magasin";
+import { confirmerAnnulerTout } from "./confirmations";
 import {
   afficherSorties,
-  annulerTout,
   avancementLot,
   basculerPause,
   choisirFiltre,
@@ -25,7 +25,9 @@ import "./file-de-travaux.css";
 /**
  * Carte du lot, en tête de la file : où en est le lot (avancement, temps restant), combien de fichiers
  * sont prêts, à vérifier ou en erreur (chaque compteur filtre la file), et les actions du moment : pause
- * et annulation pendant le lot ; fichiers produits, relance des échecs et nettoyage ensuite.
+ * et annulation pendant le lot (« Tout annuler » passe par confirmerAnnulerTout() : une alerte qui dit
+ * combien de travaux sont en cours et en attente, suit le lot et se retire s'il se termine entre-temps) ;
+ * fichiers produits, relance des échecs et nettoyage ensuite.
  */
 export function CarteLot() {
   const tous = useMagasin(travaux);
@@ -80,7 +82,7 @@ export function CarteLot() {
             </Bouton>
           )}
           {enCours && (
-            <Bouton petit variante="fantome" icone="stop" title="Annuler tous les travaux en cours et en attente (⌘.)" onClick={() => void annulerTout()}>
+            <Bouton petit variante="fantome" icone="stop" title="Annuler tous les travaux en cours et en attente (⌘.)" onClick={() => void confirmerAnnulerTout()}>
               Tout annuler
             </Bouton>
           )}
@@ -109,7 +111,7 @@ export function CarteLot() {
             </Bouton>
           )}
           {!enCours && finis > 0 && (
-            <Bouton petit variante="fantome" title="Retirer les travaux terminés de la liste (⌘K)" onClick={() => void retirerTermines()}>
+            <Bouton petit variante="fantome" title="Retirer les travaux terminés de la liste (⇧⌘⌫)" onClick={() => void retirerTermines()}>
               Retirer les terminés
             </Bouton>
           )}

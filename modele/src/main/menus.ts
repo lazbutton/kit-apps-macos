@@ -1,88 +1,52 @@
 /**
  * Barre de menus en français : les menus du cœur (app, Fichier, Édition, Présentation, Fenêtre, Aide) et
- * ceux que l'app déclare (CrochetsApp.menus). Les actions sont transmises à l'interface (événement
- * « menu ») : le cœur traite les siennes, l'app les autres (moduleApp.surAction).
+ * ceux que l'app déclare (CrochetsApp.menus), décrits une seule fois par modeleMenus() (modele-menus.ts) et
+ * traduits ici pour Electron. Les actions sont transmises à l'interface (événement « menu ») : le cœur
+ * traite les siennes, l'app les autres (moduleApp.surAction). La même liste, aplatie, nourrit la palette de
+ * commandes (⌘K) par le canal app:commandes ; un raccourci donné deux fois est signalé au journal.
  */
 import { app, Menu, shell, type MenuItemConstructorOptions } from "electron";
-import type { EntreeMenu, MenusApp } from "./hote";
+import type { CommandeMenu } from "@commun/contrat";
+import type { MenusApp } from "./hote";
 import { emettre } from "./ipc";
-import { cheminJournal } from "./journal";
+import { cheminJournal, journal } from "./journal";
+import { commandesDe, conflitsRaccourcis, modeleMenus, type ElementBarreMenus, type OperationMenu } from "./modele-menus";
+
+/** Ce que fait le principal lui-même : ces commandes servent aussi quand l'interface ne répond plus. */
+const OPERATIONS: Record<OperationMenu, () => void> = {
+  journal: () => {
+    const j = cheminJournal();
+    if (j) shell.showItemInFolder(j);
+  },
+  donnees: () => void shell.openPath(app.getPath("userData")),
+};
+
+let commandes: CommandeMenu[] = [];
+
+/** Les commandes de la barre de menus installée, pour la palette (canal app:commandes). */
+export const commandesMenus = (): CommandeMenu[] => commandes;
+
+/** Exécute une opération du principal demandée par la palette (canal app:commande), comme son menu. */
+export function executerOperation(nom: string): void {
+  if (!Object.hasOwn(OPERATIONS, nom)) throw new Error(`Commande inconnue : « ${nom} ».`);
+  OPERATIONS[nom as OperationMenu]();
+}
 
 export function installerMenus(options: { dev: boolean; app?: MenusApp }): void {
-  const nom = app.getName();
-  const m = options.app ?? {};
-  const action = (a: string) => () => emettre("menu", a);
-  const sep: MenuItemConstructorOptions = { type: "separator" };
-  const convertir = (entrees: EntreeMenu[] = []): MenuItemConstructorOptions[] =>
-    entrees.map((e) => (e === "-" ? sep : { label: e.libelle, accelerator: e.raccourci, click: action(e.action) }));
-  const avecSeparateur = (entrees: MenuItemConstructorOptions[]) => (entrees.length ? [...entrees, sep] : []);
-
-  const panneaux: MenuItemConstructorOptions[] = [
-    ...(m.panneaux?.barre ? [{ label: "Barre latérale", accelerator: "Cmd+Ctrl+S", click: action("barre-laterale") }] : []),
-    ...(m.panneaux?.inspecteur ? [{ label: "Inspecteur", accelerator: "CmdOrCtrl+I", click: action("inspecteur") }] : []),
-  ];
-
-  const modele: MenuItemConstructorOptions[] = [
-    {
-      label: nom,
-      submenu: [
-        { role: "about", label: `À propos de ${nom}` },
-        sep,
-        { label: "Réglages…", accelerator: "CmdOrCtrl+,", click: action("reglages") },
-        sep,
-        { role: "hide", label: `Masquer ${nom}` },
-        { role: "hideOthers", label: "Masquer les autres" },
-        { role: "unhide", label: "Tout afficher" },
-        sep,
-        { role: "quit", label: `Quitter ${nom}` },
-      ],
-    },
-    {
-      label: "Fichier",
-      submenu: [...avecSeparateur(convertir(m.fichier)), { role: "close", label: "Fermer la fenêtre" }],
-    },
-    {
-      label: "Édition",
-      submenu: [
-        { role: "undo", label: "Annuler" },
-        { role: "redo", label: "Rétablir" },
-        sep,
-        { role: "cut", label: "Couper" },
-        { role: "copy", label: "Copier" },
-        { role: "paste", label: "Coller" },
-        { role: "selectAll", label: "Tout sélectionner" },
-      ],
-    },
-    ...(m.menus ?? []).map((menu) => ({ label: menu.titre, submenu: convertir(menu.elements) })),
-    {
-      label: "Présentation",
-      submenu: [
-        ...avecSeparateur(convertir(m.presentation)),
-        ...avecSeparateur(panneaux),
-        ...(options.dev ? [{ label: "Catalogue des composants et des briques", accelerator: "CmdOrCtrl+Shift+K", click: action("catalogue") }, sep] : []),
-        { role: "reload", label: "Recharger l'interface", accelerator: "CmdOrCtrl+Alt+R" },
-        { role: "toggleDevTools", label: "Outils de développement", accelerator: "CmdOrCtrl+Alt+I" },
-        sep,
-        { role: "togglefullscreen", label: "Plein écran" },
-      ],
-    },
-    { role: "windowMenu", label: "Fenêtre" },
-    {
-      role: "help",
-      label: "Aide",
-      submenu: [
-        {
-          label: "Afficher le journal",
-          click: () => {
-            const j = cheminJournal();
-            if (j) shell.showItemInFolder(j);
-          },
-        },
-        { label: "Ouvrir le dossier des données", click: () => void shell.openPath(app.getPath("userData")) },
-        sep,
-        { label: "Copier le diagnostic", click: action("diagnostic") },
-      ],
-    },
-  ];
+  const menus = modeleMenus({ nom: app.getName(), dev: options.dev, app: options.app });
+  for (const c of conflitsRaccourcis(menus)) {
+    journal.attention(`raccourci ${c.raccourci} donné à plusieurs commandes (${c.libelles.join(", ")}) : seule la première répond`);
+  }
+  const traduire = (e: ElementBarreMenus): MenuItemConstructorOptions => {
+    if (e === "-") return { type: "separator" };
+    if ("role" in e) return { role: e.role, label: e.libelle, accelerator: e.raccourci };
+    if ("principal" in e) return { label: e.libelle, accelerator: e.raccourci, click: OPERATIONS[e.principal] };
+    const action = e.action;
+    return { label: e.libelle, accelerator: e.raccourci, click: () => emettre("menu", action) };
+  };
+  const modele: MenuItemConstructorOptions[] = menus.map((m) =>
+    m.role === "windowMenu" ? { role: "windowMenu", label: m.titre } : { label: m.titre, role: m.role, submenu: m.elements.map(traduire) },
+  );
   Menu.setApplicationMenu(Menu.buildFromTemplate(modele));
+  commandes = commandesDe(menus);
 }

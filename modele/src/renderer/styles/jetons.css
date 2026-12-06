@@ -15,7 +15,8 @@
   /* texte */
   --texte: #fafafa;
   --texte-attenue: #aeaeae;
-  --texte-discret: #808080;
+  /* le texte le plus faible : contraste ≥ 4,5 sur --fond-profond, --fond et --couche-1 (DESIGN.md § 7) */
+  --texte-discret: #8c8c8c;
   --texte-inverse: #161616;
 
   /* traits, survols, voiles */
@@ -25,6 +26,8 @@
   --survol: rgba(255, 255, 255, 0.06);
   --appui: rgba(255, 255, 255, 0.1);
   --voile: rgba(0, 0, 0, 0.6);
+  /* derrière la palette de commandes : l'app reste lisible */
+  --voile-leger: rgba(0, 0, 0, 0.3);
   --selection: rgba(59, 92, 246, 0.4);
 
   /* accent (focus, interrupteur, progression) et états */
@@ -93,12 +96,20 @@
   --l-barre: 232px;
   --l-inspecteur: 360px;
   --l-inspecteur-etroit: 300px;
+  /* bornes quand on glisse le bord d'un panneau ; la zone principale garde au moins --l-centre-min */
+  --l-barre-min: 180px;
+  --l-barre-max: 360px;
+  --l-inspecteur-min: 280px;
+  --l-inspecteur-max: 560px;
+  --l-centre-min: 320px;
   --l-feux: 80px;
   --l-recherche: 220px;
   /* marge des panneaux posés sur le cadre (zone principale, inspecteur) : des fenêtres dans la fenêtre.
      Hors de la grille de 2 px : choisie à l'œil, ne pas l'arrondir. */
   --marge-panneau: 9px;
   --l-dialogue: 560px;
+  /* alerte : confirmation, message court */
+  --l-dialogue-etroit: 400px;
   --l-toast: 340px;
 
   /* rayons */

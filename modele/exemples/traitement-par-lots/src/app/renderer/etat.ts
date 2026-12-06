@@ -3,10 +3,10 @@
  * ajoutés partent avec le préréglage actif, et chaque action des menus de l'app (src/app/main/index.ts)
  * mène à la bonne brique.
  */
+import { confirmerAnnulerTout } from "@briques/file-de-travaux/renderer/confirmations";
 import {
   afficherSorties,
   ajouterTravaux,
-  annulerTout,
   basculerPause,
   choisirFiltre,
   relancerEchecs,
@@ -55,7 +55,8 @@ export function surAction(action: string): void {
       void afficherSorties();
       break;
     case "annuler-tout":
-      void annulerTout();
+      // comme le bouton de la carte du lot : l'alerte dit combien de travaux seront annulés
+      void confirmerAnnulerTout();
       break;
     case "nettoyer":
       void retirerTermines();

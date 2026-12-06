@@ -1,12 +1,16 @@
 /** Fiche de l'inspecteur : un en-tête qui dit ce qu'on regarde, puis des sections (Section) et des listes d'informations. */
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { typo } from "@commun/format";
 import { BoutonIcone } from "./Boutons";
 import { cx } from "./cx";
 
 /** Un titre qu'on peut renommer sur place (voir EnTeteFiche). */
 export interface Renommage {
-  /** Enregistre le nouveau nom (sans espaces autour) ; true quand c'est fait, false pour garder la saisie ouverte. */
+  /**
+   * Enregistre le nouveau nom (sans espaces autour) ; true quand c'est fait, false pour garder la saisie
+   * ouverte. Une exception (ou une promesse rejetée) est rattrapée : son message est dit sous la saisie, qui
+   * reste ouverte et modifiable.
+   */
   onValider: (nom: string) => boolean | Promise<boolean>;
   /** Pourquoi un nom est refusé (dit sous la saisie pendant la frappe), ou null. */
   verifier?: (nom: string) => string | null;
@@ -22,13 +26,18 @@ export interface Renommage {
 /**
  * Titre renommable : un crayon au survol (ou un double-clic sur le titre) ouvre une saisie à la place du
  * titre, dans la même typographie. Entrée enregistre, Échap renonce, quitter la saisie enregistre (comme
- * le Finder) ; un nom refusé est dit dessous, et un échec garde la saisie ouverte.
+ * le Finder) ; un nom refusé est dit dessous, et un échec garde la saisie ouverte. Si l'enregistrement
+ * échoue (exception, promesse rejetée), l'erreur est dite dessous et la saisie redevient modifiable ; le
+ * focus y revient, sauf si l'on est allé dans un autre contrôle pendant l'enregistrement.
  */
 function TitreModifiable({ titre, r }: { titre: string; r: Renommage }) {
   const [interne, setInterne] = useState(false);
   const edition = r.enEdition ?? interne;
   const [brouillon, setBrouillon] = useState(titre);
   const [enCours, setEnCours] = useState(false);
+  // message d'un enregistrement qui a échoué (exception), dit sous la saisie jusqu'à la prochaine frappe
+  const [echec, setEchec] = useState<string | null>(null);
+  const idMessage = useId();
   const occupe = useRef(false);
   // la saisie est-elle encore ouverte ? (une saisie retirée après Échap peut encore recevoir « blur »)
   const ouverte = useRef(false);
@@ -38,12 +47,18 @@ function TitreModifiable({ titre, r }: { titre: string; r: Renommage }) {
     setInterne(b);
     r.onEdition?.(b);
   };
+  // après un échec, le focus revient dans la saisie, sauf si l'utilisateur est allé ailleurs pendant l'enregistrement
+  const reprendreFocus = () => {
+    const actif = document.activeElement;
+    if (!actif || actif === document.body || actif === saisie.current) saisie.current?.focus();
+  };
 
   // à chaque ouverture (seulement : une relecture pendant la frappe ne l'efface pas) : le nom actuel, tout sélectionné
   useEffect(() => {
     ouverte.current = edition;
     if (!edition) return;
     setBrouillon(titre);
+    setEchec(null);
     requestAnimationFrame(() => saisie.current?.select());
   }, [edition]);
 
@@ -70,24 +85,42 @@ function TitreModifiable({ titre, r }: { titre: string; r: Renommage }) {
     }
     occupe.current = true;
     setEnCours(true);
-    const ok = await r.onValider(nom);
-    occupe.current = false;
-    setEnCours(false);
+    setEchec(null);
+    let ok: boolean;
+    try {
+      ok = await r.onValider(nom);
+    } catch (e) {
+      // la saisie reste ouverte, modifiable, l'erreur dite dessous ; Échap renonce
+      const message = (e instanceof Error ? e.message : typeof e === "string" ? e : "").trim();
+      // « Le nom n'a pas pu être changé. Le disque est en lecture seule. »
+      setEchec(typo(`Le nom n'a pas pu être changé.${message ? ` ${message}${/[.!?…]$/.test(message) ? "" : "."}` : ""}`));
+      if (!parSortie) reprendreFocus();
+      return;
+    } finally {
+      occupe.current = false;
+      setEnCours(false);
+    }
     if (ok || parSortie) ouvrir(false);
-    else saisie.current?.focus();
+    else reprendreFocus();
   };
+  const message = erreur ?? echec;
 
   return (
     <div className="titre-modifiable">
       <input
         ref={saisie}
-        className={cx("saisie", erreur && "invalide")}
+        className={cx("saisie", message && "invalide")}
         value={brouillon}
         readOnly={enCours}
         aria-label={r.titre ?? "Nouveau nom"}
-        aria-invalid={!!erreur}
+        aria-invalid={!!message}
+        aria-busy={enCours || undefined}
+        aria-describedby={message || r.aide ? idMessage : undefined}
         spellCheck={false}
-        onChange={(e) => setBrouillon(e.target.value)}
+        onChange={(e) => {
+          setBrouillon(e.target.value);
+          setEchec(null);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
@@ -100,7 +133,15 @@ function TitreModifiable({ titre, r }: { titre: string; r: Renommage }) {
         }}
         onBlur={() => void valider(true)}
       />
-      {erreur ? <div className="erreur-champ">{typo(erreur)}</div> : r.aide ? <div className="aide">{typeof r.aide === "string" ? typo(r.aide) : r.aide}</div> : null}
+      {message ? (
+        <div className="erreur-champ" id={idMessage} role="alert">
+          {typo(message)}
+        </div>
+      ) : r.aide ? (
+        <div className="aide" id={idMessage}>
+          {typeof r.aide === "string" ? typo(r.aide) : r.aide}
+        </div>
+      ) : null}
     </div>
   );
 }

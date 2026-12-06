@@ -1,6 +1,7 @@
 /**
  * État du cœur dans l'interface : informations sur l'app, réglages, vue affichée (l'app ou le catalogue),
- * panneaux affichés et dialogue des réglages. Les briques et l'app ont leurs propres magasins.
+ * panneaux affichés et leur largeur, palette de commandes, dialogue des réglages. Les briques et l'app ont
+ * leurs propres magasins.
  */
 import type { Reglages } from "@app/commun/reglages";
 import type { InfosApp } from "@commun/types";
@@ -16,6 +17,27 @@ export const vue = creerMagasin<"app" | "catalogue">(new URLSearchParams(locatio
 
 /** Panneaux affichés, mémorisés : barre latérale (⌃⌘S) et inspecteur (⌘I), pour les apps qui en ont. */
 export const panneaux = creerMagasinMemorise("panneaux", { barre: true, inspecteur: true });
+
+/**
+ * Largeurs choisies en glissant le bord d'un panneau (ou ← → sur son séparateur), mémorisées ; null : celle
+ * du design system (--l-barre, --l-inspecteur). Relues avec largeurValide() : la mémoire peut être abîmée.
+ */
+export const largeurs = creerMagasinMemorise<{ barre: number | null; inspecteur: number | null }>("largeurs", { barre: null, inspecteur: null });
+
+/** Palette de commandes ouverte (Présentation › Commandes…, ⌘K). */
+export const palette = creerMagasin(false);
+
+/**
+ * Ouvre ou ferme la palette de commandes. Elle ne s'ouvre pas par-dessus un dialogue (réglages,
+ * confirmation) : Échap et le focus lui appartiennent.
+ */
+export function basculerPalette(ouvrir?: boolean): void {
+  palette.ecrire((ouverte) => {
+    const voulu = ouvrir ?? !ouverte;
+    if (voulu && !ouverte && document.querySelector('[aria-modal="true"]')) return ouverte;
+    return voulu;
+  });
+}
 
 /** Dialogue des réglages ouvert (⌘,). */
 export const dialogueReglages = creerMagasin(false);

@@ -46,15 +46,20 @@ function detail(t: Travail): { texte: string; ton?: "raison" | "erreur" | "mesur
 }
 
 /**
- * Une ligne de la file : badge d'état (anneau de progression), nom, état en un mot ; dessous, l'étape ou
- * le résultat expliqué. Actions au survol. `position` : décalage dans la liste virtuelle (absent dans le
- * catalogue) ; `avecPrereglage` : la file mêle plusieurs préréglages, on nomme celui de chaque fichier.
+ * Une ligne de la file (un `option` du listbox de ListeTravaux) : badge d'état (anneau de progression),
+ * nom, état en un mot ; dessous, l'étape ou le résultat expliqué. Actions au survol (hors de la tabulation :
+ * au clavier, Espace, Entrée, ⌫ sur la liste). `position` : décalage dans la liste virtuelle (absent dans
+ * le catalogue) ; `index` et `nombre` : sa place dans la file, lue par VoiceOver (aria-posinset /
+ * aria-setsize, la liste étant virtuelle) ; `avecPrereglage` : la file mêle plusieurs préréglages, on nomme
+ * celui de chaque fichier.
  */
 export const LigneTravail = memo(function LigneTravail(props: {
   travail: Travail;
   choisi: boolean;
   onChoisir: (id: string) => void;
   position?: number;
+  index?: number;
+  nombre?: number;
   avecPrereglage?: boolean;
 }) {
   const t = props.travail;
@@ -68,6 +73,9 @@ export const LigneTravail = memo(function LigneTravail(props: {
       className={cx("travail", props.choisi && "choisi")}
       role="option"
       aria-selected={props.choisi}
+      aria-setsize={props.nombre}
+      aria-posinset={props.index === undefined ? undefined : props.index + 1}
+      data-index={props.index}
       style={props.position === undefined ? undefined : { "--y": `${props.position}px` }}
       onClick={() => props.onChoisir(t.id)}
       onDoubleClick={() => fini && t.sorties.length > 0 && void montrer(t)}

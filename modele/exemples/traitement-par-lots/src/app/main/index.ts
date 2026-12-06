@@ -99,7 +99,7 @@ export const creerApp: CreerApp = async (ctx) => {
             { libelle: "Afficher les fichiers produits", raccourci: "CmdOrCtrl+Shift+F", action: "sorties" },
             "-",
             { libelle: "Tout annuler", raccourci: "CmdOrCtrl+.", action: "annuler-tout" },
-            { libelle: "Retirer les travaux terminés", raccourci: "CmdOrCtrl+K", action: "nettoyer" },
+            { libelle: "Retirer les travaux terminés", raccourci: "CmdOrCtrl+Shift+Backspace", action: "nettoyer" },
           ],
         },
       ],

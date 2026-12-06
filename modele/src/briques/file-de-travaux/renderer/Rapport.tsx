@@ -103,8 +103,9 @@ export function Rapport({ travail: t }: { travail: Travail }) {
         />
       </Section>
 
+      {/* fermé d'ordinaire, ouvert d'office quand le travail échoue (même pendant qu'on le regarde) ; un journal par travail */}
       {t.journal.length > 0 && (
-        <Section cle={t.etat === "erreur" ? "rapport.journal.erreur" : "rapport.journal"} titre="Journal" compte={t.journal.length} ouverte={t.etat === "erreur"}>
+        <Section key={t.id} cle="rapport.journal" titre="Journal" compte={t.journal.length} ouverte={false} ouvrirSi={t.etat === "erreur"}>
           <pre className="journal">{t.journal.join("\n")}</pre>
         </Section>
       )}

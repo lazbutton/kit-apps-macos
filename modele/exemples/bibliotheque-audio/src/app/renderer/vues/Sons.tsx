@@ -42,13 +42,17 @@ export function BadgeSon({ s }: { s: Son }) {
 /** « WAV · 12 Mo · Prises/Mardi » : ce qu'on sait du son, en une ligne. */
 export const resumeSon = (s: Son): string => [s.format, taille(s.taille), s.dossier].filter(Boolean).join(" · ");
 
-async function menuSon(s: Son): Promise<void> {
-  const choix = await ouvrirMenu([
-    { id: "ecouter", libelle: "Écouter" },
-    SEPARATEUR,
-    { id: "finder", libelle: "Afficher dans le Finder" },
-    { id: "copier", libelle: "Copier le chemin" },
-  ]);
+/** Menu d'un son : sous le pointeur (clic droit), ou sous sa ligne (`position`, ⇧F10). */
+async function menuSon(s: Son, position?: { x: number; y: number }): Promise<void> {
+  const choix = await ouvrirMenu(
+    [
+      { id: "ecouter", libelle: "Écouter" },
+      SEPARATEUR,
+      { id: "finder", libelle: "Afficher dans le Finder" },
+      { id: "copier", libelle: "Copier le chemin" },
+    ],
+    position,
+  );
   if (choix === "ecouter") ecouter(s, s.chemin);
   else if (choix === "finder") montrerDansFinder(s.chemin);
   else if (choix === "copier") void appeler("systeme:copier", s.chemin);
@@ -135,7 +139,7 @@ function ListeSons() {
       onChoisir={choisir}
       onActiver={(s) => ecouter(s, s.chemin)}
       onEspace={(s) => ecouter(s, s.chemin)}
-      onMenu={(s) => void menuSon(s)}
+      onMenu={(s, position) => void menuSon(s, position)}
       onTouche={(e: KeyboardEvent<HTMLDivElement>) => toucheEcoute(e)}
       vide={vide}
       rendu={(s) => (

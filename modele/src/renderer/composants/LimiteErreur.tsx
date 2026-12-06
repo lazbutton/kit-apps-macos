@@ -42,7 +42,9 @@ export function EcranErreurPlein(props: { erreur: Error }) {
 
 /**
  * Écran d'erreur : ce qui s'est passé, ce qui n'est pas touché, Recharger l'interface, Copier le
- * diagnostic. Volontairement simple (Accueil, Bouton) : il doit s'afficher même quand le reste a échoué.
+ * diagnostic, puis le message de l'erreur en mono discret, sélectionnable ; un message long (pile
+ * d'appels) défile dans son cadre, et l'écran entier défile si la fenêtre est trop basse. Volontairement
+ * simple (Accueil, Bouton) : il doit s'afficher même quand le reste a échoué.
  */
 export function EcranErreur(props: { erreur: Error; onRecharger?: () => void }) {
   const [copie, setCopie] = useState(false);

@@ -1,7 +1,7 @@
 /**
- * Requêtes du cœur (RequetesCoeur de src/commun/contrat.ts) : informations, réglages, dialogues natifs,
- * Finder, presse-papiers, liens, menu contextuel, journal (dont les erreurs de l'interface). Les briques et
- * l'app inscrivent les leurs.
+ * Requêtes du cœur (RequetesCoeur de src/commun/contrat.ts) : informations, réglages, commandes des menus
+ * (palette ⌘K), dialogues natifs, Finder, presse-papiers, liens, menu contextuel, journal (dont les erreurs
+ * de l'interface). Les briques et l'app inscrivent les leurs.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -9,6 +9,7 @@ import { app, BrowserWindow, clipboard, dialog, shell } from "electron";
 import { LIMITES_ERREUR_INTERFACE, type ErreurInterface } from "@commun/contrat";
 import { cheminAbsolu, gerer, texte } from "./ipc";
 import { cheminJournal, journal } from "./journal";
+import { commandesMenus, executerOperation } from "./menus";
 import type { MagasinReglages } from "./reglages";
 import { menuContextuel } from "./systeme";
 
@@ -43,6 +44,9 @@ export function brancherCanauxCoeur(c: ContexteCanauxCoeur): void {
     journal.info("rechargement de l'interface demandé");
     setImmediate(() => !evt.sender.isDestroyed() && evt.sender.reload());
   });
+  // palette de commandes (⌘K) : les commandes des menus installés, et celles que fait le principal
+  gerer("app:commandes", () => ({ commandes: commandesMenus() }));
+  gerer("app:commande", (_e, action) => executerOperation(texte(action, "action", 100)));
 
   gerer("reglages:lire", () => ({ reglages: c.reglages.lire() }));
   gerer("reglages:ecrire", (_e, maj) => {
@@ -84,9 +88,9 @@ export function brancherCanauxCoeur(c: ContexteCanauxCoeur): void {
     if (!/^https:\/\//.test(u)) throw new Error("Seuls les liens https s'ouvrent.");
     void shell.openExternal(u);
   });
-  gerer("systeme:menu", async (_e, elements) => {
+  gerer("systeme:menu", async (_e, elements, position) => {
     if (!Array.isArray(elements)) throw new Error("Paramètre invalide : menu.");
-    return { choix: await menuContextuel(elements, c.fenetre()) };
+    return { choix: await menuContextuel(elements, c.fenetre(), position) };
   });
   gerer("journal:montrer", () => {
     const j = cheminJournal();

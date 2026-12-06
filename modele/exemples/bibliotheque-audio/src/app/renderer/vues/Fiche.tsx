@@ -29,6 +29,7 @@ function OndeSon({ s }: { s: Son }) {
       compacte
       pics={forme?.pics ?? null}
       progression={tenu && total ? t / total : 0}
+      duree={total}
       onChercher={(f) => {
         if (!tenu) ecouter(s, s.chemin);
         chercher(f * total);

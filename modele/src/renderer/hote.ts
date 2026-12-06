@@ -1,12 +1,13 @@
 /**
  * Ce qui lie le cœur et l'app dans l'interface. Le cœur (Racine.tsx) charge son état, s'abonne à ses
- * événements, traite ses actions de menu (réglages, catalogue, diagnostic, panneaux), affiche les toasts et
- * le dialogue des réglages ; l'app lui fournit un ModuleApp (src/app/renderer/index.tsx), dont tout est
- * facultatif sauf App.
+ * événements, traite ses actions de menu (réglages, catalogue, diagnostic, panneaux, palette de commandes),
+ * affiche les toasts et le dialogue des réglages ; l'app lui fournit un ModuleApp
+ * (src/app/renderer/index.tsx), dont tout est facultatif sauf App.
  */
 import type { ComponentType, ReactNode } from "react";
 import type { Reglages } from "@app/commun/reglages";
 import type { EtatOutil } from "./composants/FormulaireSchema";
+import type { Commande } from "./composants/commandes";
 
 export interface ModuleApp {
   /** L'interface de l'app, en général une <Disposition> (composants/Disposition.tsx). */
@@ -15,8 +16,14 @@ export interface ModuleApp {
   charger?: () => Promise<void>;
   /** Abonnements aux événements du principal ; renvoie de quoi se désabonner. */
   brancher?: () => () => void;
-  /** Action d'un menu déclaré par l'app (src/app/main : menus). */
+  /** Action d'un menu déclaré par l'app (src/app/main : menus), venue du menu ou de la palette de commandes (⌘K). */
   surAction?: (action: string) => void;
+  /**
+   * Commandes de l'app hors des menus, ajoutées à la palette (⌘K) après celles des menus — lu à chaque
+   * ouverture : la liste peut suivre l'état (« Écouter le son choisi » seulement s'il y en a un).
+   *   commandes: () => [{ id: "app:aleatoire", libelle: "Écouter un son au hasard", groupe: "Lecture", executer: ecouterAuHasard }]
+   */
+  commandes?: () => Commande[];
   /** Fichiers ouverts depuis le Finder ou déposés sur l'icône du Dock. */
   surFichiersOuverts?: (chemins: string[]) => void;
   /** Compléments du dialogue des réglages. */

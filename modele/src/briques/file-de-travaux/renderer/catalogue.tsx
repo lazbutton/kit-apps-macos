@@ -90,7 +90,7 @@ function Contenu() {
 
       <h3>Lignes de la file (un travail par état, puis une erreur passagère en attente d'un nouvel essai)</h3>
       <div className="encart">
-        <ul className="travaux" role="listbox" aria-label="Exemple de file">
+        <ul className="travaux" role="listbox" tabIndex={0} aria-label="Exemple de file" aria-activedescendant={choisi ? `travail-${choisi}` : undefined}>
           {ETATS.map((e, i) => (
             <LigneTravail key={e} travail={travailFactice(e, i)} choisi={choisi === `demo-${e}`} onChoisir={setChoisi} />
           ))}

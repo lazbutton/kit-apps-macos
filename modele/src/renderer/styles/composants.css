@@ -124,7 +124,7 @@ kbd {
   white-space: nowrap;
   transition: color var(--d-rapide), background var(--d-rapide), box-shadow var(--d-rapide);
 }
-.segment button:hover {
+.segment button:hover:not(:disabled) {
   color: var(--texte);
 }
 .segment button.actif {
@@ -158,7 +158,7 @@ kbd {
   background: transparent;
   color: var(--texte-attenue);
 }
-.onglets button:hover {
+.onglets button:hover:not(:disabled) {
   color: var(--texte);
   background: var(--survol);
 }
@@ -167,12 +167,32 @@ kbd {
   background: var(--couche-1);
 }
 
-/* compte d'une option de segment (filtres) */
-.segment .compte {
+/* compte d'une option de segment ou d'un onglet (filtres) */
+.segment .compte,
+.onglets .compte {
   margin-left: var(--e-3);
   color: var(--texte-discret);
   font: var(--t-xs) var(--mono);
   letter-spacing: 0;
+}
+
+/* désactivés : tout le segment (l'option choisie reste visible), ou une option seule (sautée au clavier) */
+.segment[aria-disabled="true"] {
+  opacity: 0.5;
+}
+.segment:not([aria-disabled="true"]) button:disabled,
+.onglets button:disabled {
+  color: var(--texte-discret);
+  opacity: 0.6;
+}
+/* dans un Champ en erreur : la piste cerclée de rouge */
+.segment[aria-invalid="true"] {
+  box-shadow: 0 0 0 1px var(--danger);
+}
+/* .focus-montre (catalogue) : l'anneau du focus sur l'arrêt de tabulation, sans le focus (état figé) */
+.focus-montre :is(.segment button.actif, .onglets button.actif) {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 1px;
 }
 
 /* ------------------------------------------------------------ champs */
@@ -249,7 +269,8 @@ kbd {
 .saisie:hover:not(:focus, :disabled) {
   box-shadow: inset 0 0 0 100vmax var(--survol), var(--elevation-champ);
 }
-.saisie:focus {
+.saisie:focus,
+.focus-montre .saisie {
   outline-color: var(--accent-texte);
   box-shadow: none;
 }
@@ -297,15 +318,26 @@ input[type="number"]::-webkit-inner-spin-button {
   text-align: right;
   color: var(--texte);
 }
-.nombre .valeur:hover {
+.nombre .valeur:hover:not(:disabled, [aria-invalid="true"]) {
   outline-color: var(--bord);
 }
 .nombre .valeur:focus {
   outline-color: var(--accent-texte);
   background: var(--fond-profond);
 }
+/* dans un Champ en erreur : la valeur cerclée de rouge */
+.nombre .valeur[aria-invalid="true"] {
+  outline-color: var(--danger);
+}
+/* désactivé : la valeur et l'unité s'effacent avec le curseur */
+.nombre .valeur:disabled,
+.nombre .valeur:disabled ~ .unite {
+  opacity: 0.4;
+}
+/* 32 px : les unités courtes (LUFS, kbit/s, dB, Hz, ms, %) y tiennent et les curseurs d'une fiche s'alignent ;
+   une unité plus longue (« niveaux ») élargit sa colonne et décale son curseur */
 .nombre .unite {
-  min-width: 28px;
+  min-width: 32px;
   color: var(--texte-discret);
   font-size: var(--t-sm);
 }
@@ -336,7 +368,8 @@ input[type="range"]::-webkit-slider-thumb {
 input[type="range"]:focus {
   outline: none;
 }
-input[type="range"]:focus-visible::-webkit-slider-thumb {
+input[type="range"]:focus-visible::-webkit-slider-thumb,
+.focus-montre .nombre input[type="range"]::-webkit-slider-thumb {
   box-shadow: 0 0 0 2px var(--fond), 0 0 0 4px var(--accent-texte);
 }
 input[type="range"]:disabled {
@@ -377,6 +410,13 @@ input.interrupteur:checked::after {
 input.interrupteur:disabled {
   opacity: 0.4;
 }
+input.interrupteur[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+.focus-montre input.interrupteur {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 1px;
+}
 
 /* chemin : valeur mono + Choisir… */
 .chemin {
@@ -386,6 +426,285 @@ input.interrupteur:disabled {
 }
 .chemin .saisie {
   flex: 1;
+}
+
+/* un contrôle sur plusieurs lignes (groupe radio, cases, étiquettes) : le libellé suit sa première ligne */
+.champ:has(> .groupe-radio, > .groupe-cases, > .etiquettes) {
+  align-items: baseline;
+}
+
+/* ------------------------------------------------------------ cases à cocher et boutons radio */
+/* case de 14 px (comme sur macOS, alignée sur le texte de 13 px) sur un vrai input ; cochée : --accent et coche */
+.case {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--e-4);
+  min-width: 0;
+}
+.case-boite {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  /* centrée sur la première ligne du libellé (13 px, interligne 1,45) */
+  margin-top: var(--e-1);
+}
+.case > .case-boite:only-child {
+  margin-top: 0;
+}
+.case-entree {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: var(--r-sm);
+  background: var(--couche-1);
+  box-shadow: inset 0 0 0 1px var(--bord-fort);
+  -webkit-appearance: none;
+  appearance: none;
+  transition: background var(--d-rapide), box-shadow var(--d-rapide);
+}
+.case:hover .case-entree:not(:disabled, :checked, [type="checkbox"]:indeterminate) {
+  background: var(--couche-2);
+}
+/* :indeterminate vaut aussi pour des boutons radio dont aucun n'est choisi : seulement les cases */
+.case-entree:is(:checked, [type="checkbox"]:indeterminate) {
+  background: var(--accent);
+  box-shadow: none;
+}
+.case-boite > .ico {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.5;
+  color: var(--texte);
+  pointer-events: none;
+}
+.case-entree.case-radio {
+  border-radius: var(--r-pilule);
+}
+.case-entree.case-radio:checked::after {
+  content: "";
+  position: absolute;
+  inset: var(--e-2);
+  border-radius: var(--r-pilule);
+  background: var(--texte);
+}
+.case-texte {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.case-libelle {
+  color: var(--texte);
+}
+.case-description {
+  color: var(--texte-discret);
+  font-size: var(--t-sm);
+  line-height: 1.4;
+}
+.case.desactivee {
+  opacity: 0.4;
+  cursor: default;
+}
+.groupe-radio {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-5);
+  padding: var(--e-2) 0;
+}
+/* plusieurs cases d'un même champ (GroupeCases) : en colonne, plus serrées que des options décrites */
+.groupe-cases {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-3);
+  padding: var(--e-2) 0;
+}
+/* dans un Champ en erreur : les cases et les boutons radio non cochés (et disponibles) cerclés de rouge */
+.case-entree[aria-invalid="true"]:not(:checked, :disabled, [type="checkbox"]:indeterminate),
+.groupe-radio[aria-invalid="true"] .case-entree:not(:checked, :disabled) {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+/* .focus-montre (catalogue) : l'anneau du focus sur la case, ou sur le bouton radio choisi */
+.focus-montre .case-entree:not(.case-radio),
+.focus-montre .groupe-radio .case-entree:checked {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 1px;
+}
+
+/* ------------------------------------------------------------ champ d'étiquettes (pastilles saisies) */
+.etiquettes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-2);
+  min-width: 0;
+}
+.etiquettes-saisie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: var(--h-champ);
+  padding: var(--e-2);
+  border-radius: var(--r-md);
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  background: var(--fond);
+  box-shadow: var(--elevation-champ);
+  cursor: text;
+  transition: box-shadow var(--d-rapide);
+}
+.etiquettes-saisie:hover:not(:focus-within, .desactivee) {
+  box-shadow: inset 0 0 0 100vmax var(--survol), var(--elevation-champ);
+}
+.etiquettes-saisie:focus-within,
+.focus-montre .etiquettes-saisie {
+  outline-color: var(--accent-texte);
+  box-shadow: none;
+}
+.etiquettes-saisie.invalide {
+  outline-color: var(--danger);
+}
+.etiquettes-saisie.desactivee {
+  opacity: 0.5;
+  cursor: default;
+}
+.etiquettes-pastilles {
+  display: contents;
+}
+/* pastilles des valeurs saisies : 20 px, texte de 12 px, plus lisibles que les étiquettes d'affichage */
+.etiquettes-saisie .etiquette {
+  gap: var(--e-1);
+  max-width: 100%;
+  height: 20px;
+  padding: 0 var(--e-1) 0 var(--e-3);
+  border-radius: var(--r-sm);
+  color: var(--texte);
+  font-size: var(--t-sm);
+  font-weight: var(--g-normal);
+  cursor: default;
+}
+.etiquettes-saisie.desactivee .etiquette {
+  padding-right: var(--e-3);
+}
+.etiquettes-saisie .etiquette.existe {
+  box-shadow: inset 0 0 0 1px var(--texte-attenue);
+}
+/* interligne de texte : avec overflow hidden, l'interligne 1 de .etiquette couperait les accents (« É ») */
+.etiquette-texte {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.etiquettes-saisie .etiquette button {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--texte-discret);
+}
+.etiquettes-saisie .etiquette button:hover,
+.etiquettes-saisie .etiquette button:focus-visible {
+  background: var(--appui);
+  color: var(--texte);
+}
+.etiquettes-saisie .etiquette button .ico {
+  width: 12px;
+  height: 12px;
+}
+.etiquettes-entree {
+  flex: 1;
+  min-width: 64px;
+  height: 20px;
+  padding: 0 var(--e-2);
+  border: 0;
+  background: transparent;
+}
+.etiquettes-entree:focus-visible {
+  /* le champ entier s'entoure (focus-within) */
+  outline: none;
+}
+/* plein (max atteint) : la saisie ne garde que la place du curseur, pour Retour arrière et ← */
+.etiquettes-entree:read-only {
+  flex: 0 0 var(--e-2);
+  min-width: 0;
+  padding: 0;
+}
+.etiquettes-entree::placeholder {
+  color: var(--texte-discret);
+}
+.etiquettes-compte {
+  margin-left: auto;
+  padding: 0 var(--e-2);
+  color: var(--texte-discret);
+  font-size: var(--t-xs);
+}
+.etiquettes-suggestions {
+  margin: 0;
+  padding: var(--e-2);
+  list-style: none;
+  border-radius: var(--r-md);
+  background: var(--couche-1);
+  box-shadow: var(--elevation-champ);
+}
+.etiquettes-suggestions li {
+  display: flex;
+  align-items: center;
+  height: var(--h-petit);
+  padding: 0 var(--e-4);
+  border-radius: var(--r-sm);
+  color: var(--texte-attenue);
+}
+.etiquettes-suggestions li.active {
+  background: var(--appui);
+  color: var(--texte);
+}
+
+/* ------------------------------------------------------------ bouton à menu */
+/* « Trier par : Nom ⌄ » : le libellé atténué, la valeur forte, le chevron discret ; enfoncé pendant le menu */
+.bouton-menu .bouton-menu-libelle {
+  color: var(--texte-attenue);
+  font-weight: var(--g-normal);
+}
+.bouton-menu .bouton-menu-libelle + .bouton-menu-valeur {
+  margin-left: calc(-1 * var(--e-1));
+}
+.bouton-menu .bouton-menu-valeur {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bouton-menu .bouton-menu-chevron {
+  width: 12px;
+  height: 12px;
+  margin-right: calc(-1 * var(--e-1));
+  color: var(--texte-discret);
+}
+.bouton-menu[aria-expanded="true"] {
+  background: var(--appui);
+}
+.focus-montre .bouton-menu {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: 1px;
+}
+
+/* champs et choix : sans transitions quand le système réduit les animations */
+@media (prefers-reduced-motion: reduce) {
+  .segment button,
+  .saisie,
+  input.interrupteur,
+  input.interrupteur::after,
+  .case-entree,
+  .etiquettes-saisie {
+    transition: none;
+  }
 }
 
 /* ------------------------------------------------------------ étiquettes, pastilles, progression, badges */
@@ -586,6 +905,13 @@ input.interrupteur:disabled {
 .bouton-badge.actif:hover {
   background: var(--survol);
 }
+.bouton-badge:active {
+  background: var(--couche-2);
+}
+/* hors d'une liste (fiche), il se focalise : l'anneau ne touche pas le rond teinté */
+.bouton-badge:focus-visible {
+  outline-offset: 2px;
+}
 
 /* ------------------------------------------------------------ listes de la barre latérale */
 .groupe + .groupe {
@@ -649,14 +975,60 @@ input.interrupteur:disabled {
   font: var(--t-xs) var(--mono);
   letter-spacing: 0;
 }
+/* hors d'une liste à choix, l'élément est un bouton qui occupe la ligne (ses actions à côté de lui) */
+.liste li:has(> .element) {
+  padding: 0;
+}
+.liste .element {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--e-4);
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--e-2) 0 var(--e-4);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.liste li:has(> .element) > .actions {
+  padding-right: var(--e-2);
+}
+/* focus au clavier : l'anneau entoure la ligne entière */
+.liste li[data-element]:focus-visible,
+.liste li:has(> .element:focus-visible) {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: -2px;
+}
+.liste .element:focus-visible {
+  outline: none;
+}
+/* actions : au survol et quand la ligne a le focus, à la place de la note ; dans une liste de boutons, elles
+   se joignent au clavier (→) ; dans une liste à choix, ⇧F10 (le menu) en donne l'équivalent */
 .liste .actions {
   display: none;
+  align-items: center;
+  gap: var(--e-1);
 }
-.liste li:hover .actions {
+.liste li:is(:hover, :focus-within) .actions {
   display: flex;
 }
-.liste li:hover .actions + .note {
+.liste li:is(:hover, :focus-within):has(> .actions) .note {
   display: none;
+}
+/* une ligne sans élément qui réagit (une alerte) : ses actions restent visibles, seules à se joindre */
+.liste li:not([data-element], :has(> [data-element])) .actions {
+  display: flex;
+}
+.liste li:not([data-element], :has(> [data-element])):has(> .actions) .note {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .liste li {
+    transition: none;
+  }
 }
 .liste-vide {
   padding: var(--e-1) var(--e-4);
@@ -688,6 +1060,10 @@ input.interrupteur:disabled {
 .section > summary:hover {
   background: var(--survol);
 }
+/* l'anneau du focus à l'intérieur : la section suivante ne le recouvre pas */
+.section > summary:focus-visible {
+  outline-offset: -2px;
+}
 .section > summary .note {
   margin-left: auto;
   color: var(--texte-discret);
@@ -706,6 +1082,11 @@ input.interrupteur:disabled {
 }
 details[open] > summary .chevron {
   transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
 }
 .section-corps {
   padding: var(--e-1) var(--e-7) var(--e-6);
@@ -827,6 +1208,60 @@ details[open] > summary .chevron {
 .dialogue-corps > .banniere {
   margin: var(--e-6) 0 0;
 }
+/* le dialogue lui-même ne reçoit le focus que faute de mieux : pas d'anneau autour de la boîte */
+.dialogue:focus {
+  outline: none;
+}
+/* bannière (erreur d'enregistrement) entre l'en-tête et le corps : visible même corps défilé */
+.dialogue > .banniere {
+  flex: none;
+  max-height: 96px;
+  overflow-y: auto;
+}
+/* un dialogue au-dessus d'un autre (confirmation sur les réglages) : un voile léger éteint celui du dessous
+   (son bouton primaire ne rivalise plus avec l'action de l'alerte) sans noircir l'app deux fois autant */
+.voile ~ .voile {
+  background: var(--voile-leger);
+}
+/* attente (réglages pas encore lus) */
+.dialogue-attente {
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-4);
+  color: var(--texte-attenue);
+}
+/* une phrase d'explication dans le corps */
+.dialogue-note {
+  color: var(--texte-attenue);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
+
+/* alerte (Confirmation) : étroite, sans filets ; la question, ce qui va se passer, la précision */
+.dialogue.dialogue-etroit {
+  width: min(var(--l-dialogue-etroit), calc(100vw - 48px));
+}
+.dialogue-alerte > header {
+  padding: var(--e-7) var(--e-7) 0;
+  border-bottom: 0;
+}
+.dialogue-alerte > footer {
+  padding: var(--e-7);
+  border-top: 0;
+}
+.dialogue-alerte .dialogue-corps {
+  padding: var(--e-3) var(--e-7) 0;
+}
+.confirmation-message {
+  color: var(--texte-attenue);
+  line-height: 1.5;
+}
+.confirmation-detail {
+  margin-top: var(--e-3);
+  color: var(--texte-discret);
+  font-size: var(--t-sm);
+  line-height: 1.5;
+}
 @keyframes apparait {
   from {
     opacity: 0;
@@ -842,8 +1277,17 @@ details[open] > summary .chevron {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--e-4);
   pointer-events: none;
+}
+/* deux régions annoncées par VoiceOver : les messages (polie), puis les erreurs (assertive), en bas */
+.toasts-groupe {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--e-4);
+}
+.toasts-groupe:not(:empty) + .toasts-groupe:not(:empty) {
+  margin-top: var(--e-4);
 }
 .toast {
   display: flex;
@@ -871,6 +1315,7 @@ details[open] > summary .chevron {
   color: var(--alerte);
 }
 .toast-texte {
+  position: relative;
   flex: 1;
   min-width: 0;
   white-space: pre-wrap;
@@ -886,11 +1331,33 @@ details[open] > summary .chevron {
 .toast .bouton {
   align-self: center;
 }
+/* épinglé (un clic sur le texte, le focus clavier) : il reste jusqu'à fermeture, un filet le signale */
+.toast.epingle {
+  box-shadow: inset 0 0 0 1px var(--bord-fort), var(--elevation-flottante);
+}
+/* « Gardé jusqu'à fermeture. » : pour VoiceOver seulement (le filet le montre) */
+.toast-texte .toast-garde {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 @keyframes monte {
   from {
     opacity: 0;
     transform: translateY(6px);
   }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation-name: apparait;
+  }
+}
+/* catalogue : dialogues et toasts montrés en place, alignés en haut de leur rangée */
+.catalogue .rangee > :is(.dialogue, .toast) {
+  align-self: flex-start;
 }
 
 /* ------------------------------------------------------------ état vide et zone de dépôt */
@@ -1032,14 +1499,29 @@ details[open] > summary .chevron {
   font-size: var(--t-sm);
 }
 
-/* écran d'erreur (LimiteErreur) : toute la fenêtre, l'accueil au centre, le message de l'erreur dessous */
+/* écran d'erreur (LimiteErreur) : toute la fenêtre, l'accueil au centre, le message de l'erreur dessous ;
+   un message long (pile d'appels) défile dans son cadre, l'écran entier si la fenêtre est trop basse */
 .ecran-erreur {
   display: flex;
   height: 100%;
+  overflow-y: auto;
+}
+.ecran-erreur > .accueil {
+  justify-content: safe center;
 }
 .ecran-erreur-detail {
-  display: inline-block;
+  display: block;
   max-width: 480px;
+  max-height: 160px;
+  overflow: auto;
+  padding: var(--e-4) var(--e-5);
+  border-radius: var(--r-md);
+  background: var(--fond-profond);
+  box-shadow: inset 0 0 0 1px var(--bord-leger);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  text-align: left;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
   -webkit-app-region: no-drag;
 }
@@ -1099,6 +1581,10 @@ details[open] > summary .chevron {
   color: var(--texte-discret);
   font: var(--t-xs) var(--mono);
   letter-spacing: 0;
+}
+/* sur --couche-2, --texte-discret n'a que 4,04:1 : le compte du filtre en cours est une information (§ 7) */
+.puce.active .compte {
+  color: var(--texte-attenue);
 }
 
 /* ------------------------------------------------------------ fiche (inspecteur) */
@@ -1284,6 +1770,129 @@ details[open] > summary .chevron {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
+}
+
+/* ------------------------------------------------------------ palette de commandes (⌘K) */
+/* en haut au centre, sur un voile léger : l'app reste lisible derrière ; elle paraît sans animation */
+.voile-palette {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-voile);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 96px;
+  background: var(--voile-leger);
+}
+.palette {
+  display: flex;
+  flex-direction: column;
+  width: min(var(--l-dialogue), calc(100vw - 48px));
+  max-height: calc(100vh - 192px);
+  overflow: hidden;
+  border-radius: var(--r-2xl);
+  background: var(--couche-1);
+  box-shadow: var(--ombre);
+}
+.palette-recherche {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--e-5);
+  height: 48px;
+  padding: 0 var(--e-7);
+  border-bottom: 1px solid var(--bord-leger);
+  color: var(--texte-discret);
+}
+/* le champ est le seul élément qui prend le focus : le curseur et la commande en surbrillance le montrent */
+.palette-recherche input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--texte);
+  font-size: var(--t-md);
+}
+.palette-recherche input:focus-visible {
+  outline: none;
+}
+.palette-recherche input::placeholder {
+  color: var(--texte-discret);
+}
+.palette-liste {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 400px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--e-3);
+}
+.palette-groupe + .palette-groupe {
+  margin-top: var(--e-3);
+}
+.palette-titre {
+  display: flex;
+  align-items: flex-end;
+  height: 24px;
+  padding: 0 var(--e-5) var(--e-2);
+  color: var(--texte-discret);
+  font-size: var(--t-xs);
+  font-weight: var(--g-moyen);
+  letter-spacing: 0.02em;
+}
+.palette-option {
+  display: flex;
+  align-items: center;
+  gap: var(--e-5);
+  height: var(--h-ligne);
+  padding: 0 var(--e-5);
+  border-radius: var(--r-md);
+}
+.palette-option.active {
+  background: var(--appui);
+}
+.palette-libelle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* les caractères trouvés : en couleur, sans fond */
+.palette-libelle mark {
+  background: none;
+  color: var(--accent-texte);
+}
+.palette-chemin {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--texte-discret);
+  font-size: var(--t-sm);
+}
+.palette-option kbd {
+  flex: none;
+}
+/* sur la commande en surbrillance (--appui sur --couche-1), --texte-discret tomberait à 3,4 : le menu
+   d'origine (il distingue deux commandes du même nom) et le raccourci passent en --texte-attenue (5,1) */
+.palette-option.active .palette-chemin,
+.palette-option.active kbd {
+  color: var(--texte-attenue);
+}
+.palette-vide {
+  padding: var(--e-8) var(--e-7);
+  color: var(--texte-discret);
+  font-size: var(--t-sm);
+  text-align: center;
+}
+.palette-pied {
+  flex: none;
+  padding: var(--e-4) var(--e-7);
+  border-top: 1px solid var(--bord-leger);
 }
 
 /* ------------------------------------------------------------ boîte de demande (apps qui dialoguent avec une IA) */
@@ -1501,7 +2110,16 @@ details[open] > summary .chevron {
 .lignes:focus-visible {
   outline: none;
 }
+/* liste virtuelle : seules les lignes visibles existent, placées par --y dans une hauteur --total */
+.lignes-contenu {
+  position: relative;
+  height: var(--total);
+}
 .ligne {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
   display: flex;
   align-items: center;
   gap: var(--e-5);
@@ -1509,10 +2127,8 @@ details[open] > summary .chevron {
   padding: 0 var(--e-6) 0 var(--e-5);
   border-radius: var(--r-lg);
   color: var(--texte-attenue);
+  transform: translateY(var(--y));
   transition: background var(--d-rapide), color var(--d-rapide);
-}
-.ligne + .ligne {
-  margin-top: var(--e-1);
 }
 .ligne:hover {
   background: var(--survol);
@@ -1520,9 +2136,14 @@ details[open] > summary .chevron {
 .ligne.choisie {
   background: var(--couche-1);
 }
-/* au clavier, la ligne choisie de la liste qui a le focus est cerclée */
+/* au clavier, la ligne choisie de la liste qui a le focus est cerclée ; sans ligne choisie, la liste */
 .lignes:focus-visible .ligne.choisie {
-  box-shadow: inset 0 0 0 1px var(--bord-fort);
+  box-shadow: inset 0 0 0 1px var(--accent-texte);
+}
+.lignes.sans-choix:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: -2px;
+  border-radius: var(--r-lg);
 }
 .ligne-debut {
   display: flex;
@@ -1577,6 +2198,273 @@ details[open] > summary .chevron {
 .lignes-vide > * {
   flex: 1;
 }
+/* catalogue : une liste longue (ou un tableau) dans un encart de hauteur bornée, qui défile seule ; le
+   cadre de l'encart se dessine par-dessus (l'en-tête collant d'un tableau, sur --fond, le cacherait) */
+.encart.encart-liste {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: 360px;
+  box-shadow: none;
+}
+.encart.encart-liste::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--bord-leger);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------ tableau (vue en colonnes, façon Finder) */
+.tableau,
+.tableau-sans-lignes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 var(--e-4) var(--e-6);
+  /* la place de la barre de défilement est gardée, qu'elle paraisse ou non : les colonnes ne bougent pas
+     quand les rangées remplacent le squelette, ni quand la liste s'allonge assez pour défiler */
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.tableau {
+  outline: none;
+}
+.tableau:focus-visible {
+  outline: none;
+}
+.tableau.sans-choix:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: -2px;
+  border-radius: var(--r-lg);
+}
+.tableau-sans-lignes > :not(.tableau-entete) {
+  flex: 1;
+  min-height: 0;
+}
+/* en-tête collant : les lignes passent dessous */
+.tableau-entete {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: var(--e-4);
+  height: var(--h-bouton);
+  padding: 0 var(--e-4);
+  border-bottom: 1px solid var(--bord-leger);
+  background: var(--fond);
+}
+.tableau-titre {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-width: 0;
+  padding: 0 var(--e-2);
+  border-radius: var(--r-sm);
+  color: var(--texte-discret);
+  font-size: var(--t-xs);
+  font-weight: var(--g-moyen);
+  white-space: nowrap;
+  transition: color var(--d-rapide);
+}
+.tableau-titre-texte {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tableau-titre.cliquable:hover {
+  color: var(--texte-attenue);
+}
+.tableau-titre.croissant,
+.tableau-titre.decroissant {
+  color: var(--texte);
+}
+.tableau-titre .ico {
+  width: 12px;
+  height: 12px;
+  color: var(--texte-attenue);
+}
+.tableau-titre.croissant .ico {
+  transform: rotate(180deg);
+}
+/* colonne alignée à droite : titre à droite, chevron avant lui */
+.tableau-titre.nombre,
+.tableau-titre.fin {
+  justify-content: flex-end;
+}
+.tableau-titre.nombre .ico,
+.tableau-titre.fin .ico {
+  order: -1;
+}
+/* au clavier, dans l'en-tête : le titre actif est cerclé */
+.tableau:focus-visible .tableau-titre.actif {
+  box-shadow: inset 0 0 0 1px var(--accent-texte);
+}
+/* lignes virtuelles de 32 px, placées par --y dans une hauteur --total */
+.tableau-corps {
+  position: relative;
+  flex: none;
+  height: var(--total);
+}
+.tableau-ligne {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--e-4);
+  height: var(--h-ligne);
+  padding: 0 var(--e-4);
+  border-radius: var(--r-md);
+  color: var(--texte-attenue);
+  transform: translateY(var(--y));
+  transition: background var(--d-rapide);
+}
+.tableau-ligne:hover {
+  background: var(--survol);
+}
+.tableau-ligne.choisie {
+  background: var(--couche-1);
+}
+/* l'anneau suit le clavier : sur la ligne choisie, ou sur le titre actif quand on est dans l'en-tête */
+.tableau:focus-visible:not(.dans-entete) .tableau-ligne.choisie {
+  box-shadow: inset 0 0 0 1px var(--accent-texte);
+}
+.tableau-cellule {
+  min-width: 0;
+  padding: 0 var(--e-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* la première colonne (le nom) au texte fort, les autres atténuées */
+.tableau-cellule:first-child {
+  color: var(--texte);
+}
+.tableau-cellule.nombre,
+.tableau-cellule.fin {
+  text-align: right;
+}
+.tableau-cellule.nombre {
+  font-family: var(--mono);
+  font-size: var(--t-sm);
+  letter-spacing: 0;
+}
+/* largeurs de colonne du design system (titres, cellules, squelette) ; souple prend le reste */
+.col-etroite {
+  flex: 0 1 64px;
+}
+.col-courte {
+  flex: 0 1 96px;
+}
+.col-moyenne {
+  flex: 0 1 128px;
+}
+.col-large {
+  flex: 0 1 176px;
+}
+.col-souple {
+  flex: 1 1 0;
+  min-width: 96px;
+}
+
+/* ------------------------------------------------------------ squelette (premier chargement) */
+.squelette {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--e-1);
+  padding: var(--e-3) var(--e-4) var(--e-6);
+}
+.squelette.en-tableau {
+  gap: 0;
+  padding: 0;
+}
+/* lu par VoiceOver, invisible à l'écran */
+.squelette-annonce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* la forme d'une Ligne : rond du badge, titre et détail */
+.squelette-ligne {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--e-5);
+  height: var(--h-ligne-double);
+  padding: 0 var(--e-6) 0 var(--e-5);
+}
+/* --couche-2 (un cran au-dessus du badge) : lisible sur --fond même au creux de la pulsation */
+.squelette-rond {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-pilule);
+  background: var(--couche-2);
+}
+.squelette-textes {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--e-3);
+  min-width: 0;
+}
+.squelette-barre {
+  display: block;
+  width: var(--p);
+  height: var(--e-5);
+  border-radius: var(--r-xs);
+  background: var(--couche-2);
+}
+.squelette-barre.detail {
+  height: var(--e-4);
+}
+/* la forme d'une ligne de Tableau : une barre par colonne */
+.squelette-rangee {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--e-4);
+  height: var(--h-ligne);
+  padding: 0 var(--e-4);
+}
+.squelette-cellule {
+  min-width: 0;
+  padding: 0 var(--e-2);
+}
+.squelette-cellule .squelette-barre {
+  height: var(--e-4);
+}
+/* colonne alignée à droite (nombres, dates) : la barre aussi, comme le texte qui viendra */
+.squelette-cellule.nombre .squelette-barre,
+.squelette-cellule.fin .squelette-barre {
+  margin-left: auto;
+}
+/* pulsation lente, immobile quand le système demande moins d'animations */
+.squelette-rond,
+.squelette-barre {
+  animation: squelette-pulsation var(--d-boucle-lente) ease-in-out infinite alternate;
+}
+@keyframes squelette-pulsation {
+  to {
+    opacity: 0.6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .squelette-rond,
+  .squelette-barre {
+    animation: none;
+  }
+}
 
 /* ------------------------------------------------------------ forme d'onde (lecteur, aperçu audio) */
 .onde {
@@ -1629,6 +2517,17 @@ details[open] > summary .chevron {
 }
 .onde-survol {
   background: var(--bord-fort);
+}
+/* curseur au clavier (← →) : anneau de focus un peu à l'écart, tête de lecture visible même au début */
+.onde:focus-visible {
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
+.onde-tete.au-debut {
+  display: none;
+}
+.onde:focus-visible .onde-tete.au-debut {
+  display: block;
 }
 /* crêtes pas encore calculées : une ligne à mi-hauteur */
 .onde.attente::after {

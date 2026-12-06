@@ -44,7 +44,12 @@ export interface ActiviteApp {
   avancement?: number | null;
 }
 
-/** Élément d'un menu de l'app : l'action est transmise à l'interface (moduleApp.surAction). "-" : séparateur. */
+/**
+ * Élément d'un menu de l'app : l'action est transmise à l'interface (moduleApp.surAction), depuis le menu
+ * comme depuis la palette de commandes (⌘K), où chaque entrée figure aussi. `raccourci` : accélérateur
+ * d'Electron (« CmdOrCtrl+Shift+O ») ; un raccourci déjà pris (⌘K commandes, ⌘, réglages, ⌘I inspecteur…)
+ * est signalé au journal au lancement (modele-menus.ts). "-" : séparateur.
+ */
 export type EntreeMenu = { libelle: string; raccourci?: string; action: string } | "-";
 
 export interface MenusApp {

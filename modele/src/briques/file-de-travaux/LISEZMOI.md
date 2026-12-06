@@ -18,6 +18,7 @@ Traiter des éléments (fichiers, en général) un par un ou par lots, **sans su
 | `main/canaux.ts` | `envoisTravaux()` (mises à jour regroupées vers l'interface), `brancherCanauxTravaux(file, …)` |
 | `renderer/etat.ts` | magasins `travaux`, `etatFile`, `dernierBilan`, `selection`, filtre ; `chargerTravaux()`, `brancherTravaux()`, `ajouterTravaux()`, pause, relance des échecs, fichiers produits |
 | `renderer/CarteLot.tsx`, `ListeTravaux.tsx`, `LigneTravail.tsx`, `Rapport.tsx`, `BadgeTravail.tsx`, `actions.ts` | l'interface de la file ; styles dans `file-de-travaux.css` |
+| `renderer/confirmations.ts`, `annulation.ts` | `confirmerAnnulerTout()` : « Tout annuler » après une alerte qui dit combien de travaux sont en cours et en attente et suit le lot ; le texte de l'alerte (logique pure, `annulation.test.ts`) |
 
 ## Brancher
 
@@ -51,7 +52,7 @@ return {
 
 Ajouter : `file.ajouter({ entree, taille, prereglageId, prereglageNom, origine })` (renvoie le travail, ou `null` s'il est déjà dans la file avec ce préréglage). La lecture des dossiers déposés et les refus motivés viennent de la brique `fichiers` (`developper()`).
 
-**3. Interface** (`src/app/renderer`) : `chargerTravaux()` dans `moduleApp.charger`, `brancherTravaux()` dans `moduleApp.brancher` ; dans le centre, `<CarteLot />` puis `<ListeTravaux />` (une `Depot` autour pour déposer) ; dans l'inspecteur, `<Rapport travail={…} />` du travail `selection`. Les actions de menu (pause, relancer les échecs, filtres ⌘1 à ⌘5…) appellent les fonctions de `renderer/etat.ts`.
+**3. Interface** (`src/app/renderer`) : `chargerTravaux()` dans `moduleApp.charger`, `brancherTravaux()` dans `moduleApp.brancher` ; dans le centre, `<CarteLot />` puis `<ListeTravaux />` (une `Depot` autour pour déposer) ; dans l'inspecteur, `<Rapport travail={…} />` du travail `selection`. Les actions de menu (pause, relancer les échecs, filtres ⌘1 à ⌘5…) appellent les fonctions de `renderer/etat.ts`, sauf « Tout annuler » (⌘.) : `void confirmerAnnulerTout()` de `renderer/confirmations.ts`, comme le bouton de la carte du lot, jamais `annulerTout()` directement (une commande destructrice confirme partout pareil). L'alerte suit le lot pendant qu'elle attend et se retire seule quand il n'y a plus rien à annuler ; demandée deux fois, elle ne s'affiche qu'une fois.
 
 ## La fonction de traitement
 
@@ -95,4 +96,4 @@ Le pire niveau des contrôles donne l'état final : `ok` et `info` → Prêt, `a
 - Un enregistrement regroupé s'écrit au plus une fois par intervalle, au premier changement : ne pas le repousser à chaque changement, il ne s'écrirait jamais pendant un lot.
 - Après un changement de la file, du traitement ou du cycle de vie : l'essai d'arrêt brutal de l'exemple (`outils/arret-brutal.mjs`) tue l'app en plein lot, la relance et vérifie que rien n'est perdu ni ne traîne ; l'adapter à l'app.
 
-Tests : `main/travaux.test.ts`.
+Tests : `main/travaux.test.ts`, `renderer/annulation.test.ts`.

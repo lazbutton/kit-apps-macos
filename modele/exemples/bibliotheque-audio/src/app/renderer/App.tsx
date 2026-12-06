@@ -5,8 +5,8 @@
  */
 import { useEffect } from "react";
 import { basculer, ecouter, lecteur } from "@briques/ecoute/renderer/etat";
+import { dialogueOuvert } from "@interface/composants/Dialogue";
 import { Disposition } from "@interface/composants/Disposition";
-import { dialogueReglages } from "@interface/etat/coeur";
 import { toucheEcoute } from "./clavier";
 import { choisir, selection, sonDe, useSonsVisibles } from "./etat";
 import { Fiche } from "./vues/Fiche";
@@ -19,7 +19,7 @@ export function App() {
   useEffect(() => {
     const touche = (e: KeyboardEvent) => {
       // seulement quand rien n'a le focus (la liste traite elle-même ses touches), ni dialogue ouvert
-      if (e.target !== document.body || dialogueReglages.lire() || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target !== document.body || dialogueOuvert() || e.metaKey || e.ctrlKey || e.altKey) return;
       if (toucheEcoute(e)) return;
       const id = selection.lire().id;
       const i = visibles.findIndex((s) => s.chemin === id);

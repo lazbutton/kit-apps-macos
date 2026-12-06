@@ -118,6 +118,12 @@
 .travaux:focus-visible .travail.choisi {
   box-shadow: inset 0 0 0 1px var(--accent-texte);
 }
+/* au clavier, sans travail choisi : l'anneau est sur la file (↓ choisit le premier) */
+.travaux.sans-choix:focus-visible {
+  outline: 2px solid var(--accent-texte);
+  outline-offset: -2px;
+  border-radius: var(--r-lg);
+}
 .travail-corps {
   display: flex;
   flex-direction: column;
